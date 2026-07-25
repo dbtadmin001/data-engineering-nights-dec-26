@@ -3,8 +3,6 @@
 These tests run with local Spark and don't require Databricks workspace access.
 """
 
-import pytest
-
 
 def test_placeholder():
     """Placeholder test to ensure CI passes.

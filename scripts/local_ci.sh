@@ -10,12 +10,12 @@ echo "=================================="
 echo ""
 
 echo "→ Checking Python compilation..."
-python -m compileall src/ infra/ scripts/ tests/
+python -m compileall src/ infra/ scripts/ tests/ projects/
 echo "✓ Python compilation passed"
 echo ""
 
 echo "→ Running linter (ruff)..."
-ruff check src/ infra/ scripts/ tests/
+ruff check src/ infra/ scripts/ tests/ projects/
 echo "✓ Linting passed"
 echo ""
 

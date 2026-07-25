@@ -1,0 +1,12 @@
+target-version = "py311"
+
+# `spark`, `dbutils`, and `display` are injected into the execution context by
+# the Databricks notebook/Lakeflow Declarative Pipeline runtime -- never
+# imported explicitly in that context, so ruff can't see where they come from.
+builtins = ["spark", "dbutils", "display"]
+
+[lint.per-file-ignores]
+# Databricks notebook entry points fix up sys.path (bundle/Repos deployment
+# path resolution) before importing local project modules -- that ordering
+# is required, not an oversight.
+"projects/*/entry_points/*.py" = ["E402"]

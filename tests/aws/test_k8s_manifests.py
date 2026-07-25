@@ -6,7 +6,6 @@ Validates SparkApplication CRDs and K8s configs for syntax and required fields.
 Run: python tests/aws/test_k8s_manifests.py
 """
 
-import os
 import sys
 import yaml
 from pathlib import Path

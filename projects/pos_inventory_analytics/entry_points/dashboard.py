@@ -36,7 +36,6 @@
 # ruff: noqa: F821
 # Fix for editable install issue: explicitly add src to sys.path
 import sys
-import os
 
 bundle_base = "/Workspace/Users/e553c7e6-ec16-4dba-b19d-39f24d43486b/.bundle/project_12_pos_inventory_analytics/dev/files"
 src_path = f"{bundle_base}/src"

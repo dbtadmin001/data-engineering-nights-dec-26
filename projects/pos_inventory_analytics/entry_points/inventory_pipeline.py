@@ -46,7 +46,6 @@
 # ruff: noqa: F821
 # Fix for editable install issue: explicitly add src to sys.path
 import sys
-import os
 
 # Get the bundle base path and add src to Python path
 # Repo base path
@@ -55,8 +54,6 @@ repo_base = "/Workspace/Repos/albertraviss@gmail.com/databricks-workflows"
 projects_path = f"{repo_base}/projects"
 if projects_path not in sys.path:
     sys.path.insert(0, projects_path)
-if src_path not in sys.path:
-    sys.path.insert(0, src_path)
 
 import dlt
 from pyspark.sql import functions as F
