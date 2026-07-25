@@ -2,6 +2,8 @@ resources:
   jobs:
     project_08_programme_funding_reconciliation_dashboard_job:
       name: "${var.environment_label} | 08_programme_funding_reconciliation | Analytics"
+      run_as:
+        service_principal_name: ${var.automation_service_principal_name}
       tags:
         environment: "${bundle.target}"
         project_id: 08_programme_funding_reconciliation
@@ -21,10 +23,10 @@ resources:
           environment_key: Default
           timeout_seconds: 600
           notebook_task:
-            notebook_path: ../src/notebooks/funding_insights_dashboard.py
+            notebook_path: ../../../../../projects/programme_funding_reconciliation/entry_points/funding_insights_dashboard.py
             base_parameters:
-              catalog: "${var.catalog}"
-              schema: "${var.schema}"
+              catalog: "${var.funding_catalog}"
+              schema: "medallion"
       permissions:
         - service_principal_name: ${var.automation_service_principal_name}
           level: CAN_MANAGE

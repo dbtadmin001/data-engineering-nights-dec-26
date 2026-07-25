@@ -17,7 +17,7 @@ resources:
           python_wheel_task:
             package_name: project_07_unicef_supply_chain
             entry_point: run_bronze
-            parameters: ["--catalog", "${var.catalog}", "--schema", "${var.schema}"]
+            parameters: ["--catalog", "${var.unicef_catalog}", "--schema", "medallion"]
         - task_key: silver_transform
           depends_on: [{task_key: bronze_ingestion}]
           environment_key: Default
@@ -25,7 +25,7 @@ resources:
           python_wheel_task:
             package_name: project_07_unicef_supply_chain
             entry_point: run_silver
-            parameters: ["--catalog", "${var.catalog}", "--schema", "${var.schema}"]
+            parameters: ["--catalog", "${var.unicef_catalog}", "--schema", "medallion"]
         - task_key: gold_metrics
           depends_on: [{task_key: silver_transform}]
           environment_key: Default
@@ -33,4 +33,4 @@ resources:
           python_wheel_task:
             package_name: project_07_unicef_supply_chain
             entry_point: run_gold
-            parameters: ["--catalog", "${var.catalog}", "--schema", "${var.schema}"]
+            parameters: ["--catalog", "${var.unicef_catalog}", "--schema", "medallion"]

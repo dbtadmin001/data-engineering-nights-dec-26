@@ -16,7 +16,7 @@ resources:
         timeout_seconds: 60
         python_wheel_task:
           package_name: project_05_chess_grandmaster
-          entry_point: probe_chess_source
+          entry_point: source_probe
       - task_key: bronze_ingestion
         depends_on:
         - task_key: source_connectivity
@@ -29,9 +29,9 @@ resources:
           entry_point: run_bronze
           parameters:
           - --catalog
-          - ${var.catalog}
+          - ${var.chess_catalog}
           - --schema
-          - ${var.schema}
+          - medallion
           - --usernames
           - magnuscarlsen,hikaru,fabianocaruana,levonaronian,wesley_so,alinac,anishgiri,ianjb,firouzja2003,viditchess
           - --archive-months
@@ -52,9 +52,9 @@ resources:
           entry_point: run_silver
           parameters:
           - --catalog
-          - ${var.catalog}
+          - ${var.chess_catalog}
           - --schema
-          - ${var.schema}
+          - medallion
       - task_key: gold_publish
         depends_on:
         - task_key: silver_transform
@@ -65,9 +65,9 @@ resources:
           entry_point: run_gold
           parameters:
           - --catalog
-          - ${var.catalog}
+          - ${var.chess_catalog}
           - --schema
-          - ${var.schema}
+          - medallion
       - task_key: medallion_sql_validation
         depends_on:
         - task_key: gold_publish
@@ -77,12 +77,12 @@ resources:
             source: WORKSPACE
           warehouse_id: ${var.sql_warehouse_id}
           parameters:
-            bronze_table: ${var.catalog}.${var.schema}.chess_bronze_pubapi
-            checkpoint_table: ${var.catalog}.${var.schema}.chess_ingestion_checkpoints
-            silver_table: ${var.catalog}.${var.schema}.chess_silver_games
-            quarantine_table: ${var.catalog}.${var.schema}.chess_quarantine_games
-            summary_table: ${var.catalog}.${var.schema}.chess_gold_player_summary
-            segment_table: ${var.catalog}.${var.schema}.chess_gold_player_segment
-            daily_table: ${var.catalog}.${var.schema}.chess_gold_daily_activity
-            opening_table: ${var.catalog}.${var.schema}.chess_gold_opening_performance
-            rating_table: ${var.catalog}.${var.schema}.chess_gold_rating_progression
+            bronze_table: ${var.chess_catalog}.medallion.chess_bronze_pubapi
+            checkpoint_table: ${var.chess_catalog}.medallion.chess_ingestion_checkpoints
+            silver_table: ${var.chess_catalog}.medallion.chess_silver_games
+            quarantine_table: ${var.chess_catalog}.medallion.chess_quarantine_games
+            summary_table: ${var.chess_catalog}.medallion.chess_gold_player_summary
+            segment_table: ${var.chess_catalog}.medallion.chess_gold_player_segment
+            daily_table: ${var.chess_catalog}.medallion.chess_gold_daily_activity
+            opening_table: ${var.chess_catalog}.medallion.chess_gold_opening_performance
+            rating_table: ${var.chess_catalog}.medallion.chess_gold_rating_progression

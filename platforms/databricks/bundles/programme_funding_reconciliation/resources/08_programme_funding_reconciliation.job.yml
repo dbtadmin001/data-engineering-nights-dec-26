@@ -2,6 +2,8 @@ resources:
   jobs:
     project_08_programme_funding_reconciliation_end_to_end_job:
       name: "${var.environment_label} | 08_programme_funding_reconciliation | Medallion"
+      run_as:
+        service_principal_name: ${var.automation_service_principal_name}
       tags:
         environment: "${bundle.target}"
         project_id: 08_programme_funding_reconciliation
@@ -23,10 +25,10 @@ resources:
           min_retry_interval_millis: 30000
           timeout_seconds: 600
           notebook_task:
-            notebook_path: ../src/notebooks/bronze_ingestion.py
+            notebook_path: ../../../../../projects/programme_funding_reconciliation/entry_points/bronze_ingestion.py
             base_parameters:
-              catalog: "${var.catalog}"
-              schema: "${var.schema}"
+              catalog: "${var.funding_catalog}"
+              schema: "medallion"
               landing_volume: "${var.landing_volume}"
               bundle_raw_dir: "${workspace.file_path}/data/raw"
         - task_key: silver_transform
@@ -36,10 +38,10 @@ resources:
           max_retries: 1
           timeout_seconds: 600
           notebook_task:
-            notebook_path: ../src/notebooks/silver_transform.py
+            notebook_path: ../../../../../projects/programme_funding_reconciliation/entry_points/silver_transform.py
             base_parameters:
-              catalog: "${var.catalog}"
-              schema: "${var.schema}"
+              catalog: "${var.funding_catalog}"
+              schema: "medallion"
         - task_key: gold_wap_publish
           depends_on:
             - task_key: silver_transform
@@ -47,10 +49,10 @@ resources:
           max_retries: 1
           timeout_seconds: 600
           notebook_task:
-            notebook_path: ../src/notebooks/gold_wap.py
+            notebook_path: ../../../../../projects/programme_funding_reconciliation/entry_points/gold_wap.py
             base_parameters:
-              catalog: "${var.catalog}"
-              schema: "${var.schema}"
+              catalog: "${var.funding_catalog}"
+              schema: "medallion"
         - task_key: sql_validation
           depends_on:
             - task_key: gold_wap_publish
@@ -60,18 +62,18 @@ resources:
             file:
               path: ../sql/validate_outputs.sql
             parameters:
-              catalog: "${var.catalog}"
-              schema: "${var.schema}"
+              catalog: "${var.funding_catalog}"
+              schema: "medallion"
         - task_key: funding_insights_dashboard
           depends_on:
             - task_key: sql_validation
           environment_key: Default
           timeout_seconds: 600
           notebook_task:
-            notebook_path: ../src/notebooks/funding_insights_dashboard.py
+            notebook_path: ../../../../../projects/programme_funding_reconciliation/entry_points/funding_insights_dashboard.py
             base_parameters:
-              catalog: "${var.catalog}"
-              schema: "${var.schema}"
+              catalog: "${var.funding_catalog}"
+              schema: "medallion"
       permissions:
         - service_principal_name: ${var.automation_service_principal_name}
           level: CAN_MANAGE

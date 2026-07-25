@@ -2,6 +2,8 @@ resources:
   jobs:
     hr_data_project_end_to_end_job:
       name: "${var.environment_label} | hr_data_project | Medallion"
+      run_as:
+        service_principal_name: ${var.automation_service_principal_name}
       tags:
         managed_by: data-automation-services
         automation_owner: data-automation-services
@@ -34,10 +36,10 @@ resources:
           min_retry_interval_millis: 30000
           timeout_seconds: 600
           notebook_task:
-            notebook_path: ../src/notebooks/00_orchestrate.py
+            notebook_path: ../../../../../projects/hr_data_project/entry_points/00_orchestrate.py
             base_parameters:
-              catalog: "${var.catalog}"
-              schema: "${var.schema}"
+              catalog: "${var.hr_catalog}"
+              schema: "medallion"
               landing_volume: "${var.landing_volume}"
               source_base_path: "${workspace.file_path}/data/raw"
               from_stage: "bronze"
@@ -54,10 +56,10 @@ resources:
           min_retry_interval_millis: 30000
           timeout_seconds: 600
           notebook_task:
-            notebook_path: ../src/notebooks/00_orchestrate.py
+            notebook_path: ../../../../../projects/hr_data_project/entry_points/00_orchestrate.py
             base_parameters:
-              catalog: "${var.catalog}"
-              schema: "${var.schema}"
+              catalog: "${var.hr_catalog}"
+              schema: "medallion"
               landing_volume: "${var.landing_volume}"
               source_base_path: "${workspace.file_path}/data/raw"
               from_stage: "silver"
@@ -74,10 +76,10 @@ resources:
           min_retry_interval_millis: 30000
           timeout_seconds: 600
           notebook_task:
-            notebook_path: ../src/notebooks/00_orchestrate.py
+            notebook_path: ../../../../../projects/hr_data_project/entry_points/00_orchestrate.py
             base_parameters:
-              catalog: "${var.catalog}"
-              schema: "${var.schema}"
+              catalog: "${var.hr_catalog}"
+              schema: "medallion"
               landing_volume: "${var.landing_volume}"
               source_base_path: "${workspace.file_path}/data/raw"
               from_stage: "gold"
@@ -95,8 +97,8 @@ resources:
             file:
               path: ../sql/validate_outputs.sql
             parameters:
-              catalog: "${var.catalog}"
-              schema: "${var.schema}"
+              catalog: "${var.hr_catalog}"
+              schema: "medallion"
         - task_key: 05_publish_analytics
           depends_on: [{task_key: 04_sql_validation}]
           environment_key: Default
@@ -104,8 +106,8 @@ resources:
           notebook_task:
             notebook_path: ../src/notebooks/04_dashboard.py
             base_parameters:
-              catalog: "${var.catalog}"
-              schema: "${var.schema}"
+              catalog: "${var.hr_catalog}"
+              schema: "medallion"
       permissions:
         - service_principal_name: ${var.automation_service_principal_name}
           level: CAN_MANAGE

@@ -35,9 +35,9 @@ resources:
             entry_point: audit_main
             parameters:
               - "--catalog"
-              - "${var.catalog}"
+              - "${var.pos_inv_catalog}"
               - "--schema"
-              - "${var.schema}"
+              - "medallion"
         - task_key: 02_sql_validation
           depends_on: [{task_key: 01b_schema_and_quality_audit}]
           timeout_seconds: 300
@@ -46,8 +46,8 @@ resources:
             file:
               path: ../sql/validate_outputs.sql
             parameters:
-              catalog: "${var.catalog}"
-              schema: "${var.schema}"
+              catalog: "${var.pos_inv_catalog}"
+              schema: "medallion"
         - task_key: 03_publish_analytics
           depends_on: [{task_key: 02_sql_validation}]
           environment_key: Default
@@ -55,5 +55,5 @@ resources:
           notebook_task:
             notebook_path: ${workspace.root_path}/projects/pos_inventory_analytics/entry_points/dashboard.py
             base_parameters:
-              catalog: "${var.catalog}"
-              schema: "${var.schema}"
+              catalog: "${var.pos_inv_catalog}"
+              schema: "medallion"

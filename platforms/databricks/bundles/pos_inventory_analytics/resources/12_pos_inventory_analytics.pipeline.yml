@@ -2,8 +2,8 @@ resources:
   pipelines:
     project_12_pos_inventory_analytics_pipeline:
       name: "${var.environment_label} | 12_pos_inventory_analytics | Inventory Pipeline"
-      catalog: "${var.catalog}"
-      schema: "${var.schema}"
+      catalog: "${var.pos_inv_catalog}"
+      schema: "medallion"
       serverless: true
       photon: true
       channel: CURRENT
@@ -13,9 +13,9 @@ resources:
         service_principal_name: e553c7e6-ec16-4dba-b19d-39f24d43486b
       libraries:
         - notebook:
-            path: ../src/notebooks/dlt_pipeline.py
+            path: ${workspace.root_path}/projects/pos_inventory_analytics/entry_points/inventory_pipeline.py
       environment:
         dependencies:
           - --editable ${workspace.file_path}
       configuration:
-        source_base_path: "/Volumes/${var.catalog}/${var.schema}/${var.landing_volume}/pos_data"
+        source_base_path: "/Volumes/${var.pos_inv_catalog}/medallion/${var.landing_volume}/pos_data"

@@ -2,6 +2,8 @@ resources:
   jobs:
     project_10_adr_pharmacovigilance_dashboard_job:
       name: "[${bundle.target}] project_10_adr_pharmacovigilance_insights_dashboard"
+      run_as:
+        service_principal_name: ${var.automation_service_principal_name}
       environments:
         - environment_key: Default
           spec:
@@ -16,8 +18,8 @@ resources:
           notebook_task:
             notebook_path: ../src/notebooks/04_dashboard.py
             base_parameters:
-              catalog: "${var.catalog}"
-              schema: "${var.schema}"
+              catalog: "${var.adr_catalog}"
+              schema: "medallion"
       permissions:
         - service_principal_name: ${var.automation_service_principal_name}
           level: CAN_MANAGE

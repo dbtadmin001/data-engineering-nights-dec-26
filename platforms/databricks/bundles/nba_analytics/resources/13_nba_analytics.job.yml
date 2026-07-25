@@ -2,6 +2,8 @@ resources:
   jobs:
     project_13_nba_analytics_end_to_end_job:
       name: "${var.environment_label} | 13_nba_analytics | Analytics"
+      run_as:
+        service_principal_name: ${var.automation_service_principal_name}
       tags:
         managed_by: data-automation-services
         automation_owner: data-automation-services
@@ -24,9 +26,9 @@ resources:
           environment_key: Default
           timeout_seconds: 600
           notebook_task:
-            notebook_path: ../src/notebooks/01_bronze.py
+            notebook_path: ../../../../../projects/nba_analytics/entry_points/01_bronze.py
             base_parameters:
-              catalog: "${var.catalog}"
+              catalog: "${var.nba_catalog}"
               schema: "medallion"
               landing_volume: "${var.landing_volume}"
 
@@ -35,18 +37,18 @@ resources:
           environment_key: Default
           timeout_seconds: 600
           notebook_task:
-            notebook_path: ../src/notebooks/02_silver.py
+            notebook_path: ../../../../../projects/nba_analytics/entry_points/02_silver.py
             base_parameters:
-              catalog: "${var.catalog}"
+              catalog: "${var.nba_catalog}"
 
         - task_key: gold_wap_publish
           depends_on: [{task_key: silver_transform}]
           environment_key: Default
           timeout_seconds: 600
           notebook_task:
-            notebook_path: ../src/notebooks/03_gold.py
+            notebook_path: ../../../../../projects/nba_analytics/entry_points/03_gold.py
             base_parameters:
-              catalog: "${var.catalog}"
+              catalog: "${var.nba_catalog}"
 
         - task_key: sql_validation
           depends_on: [{task_key: gold_wap_publish}]
@@ -56,7 +58,7 @@ resources:
             file:
               path: ../sql/validation/gold_validation.sql
             parameters:
-              catalog: "${var.catalog}"
+              catalog: "${var.nba_catalog}"
               schema: "medallion"
 
         - task_key: nba_analytics_dashboard
@@ -64,9 +66,9 @@ resources:
           environment_key: Default
           timeout_seconds: 600
           notebook_task:
-            notebook_path: ../src/notebooks/04_dashboard.py
+            notebook_path: ../../../../../projects/nba_analytics/entry_points/04_dashboard.py
             base_parameters:
-              catalog: "${var.catalog}"
+              catalog: "${var.nba_catalog}"
               schema: "medallion"
 
       permissions:

@@ -2,6 +2,8 @@ resources:
   jobs:
     project_10_adr_pharmacovigilance_end_to_end_job:
       name: "[${bundle.target}] project_10_adr_pharmacovigilance_end_to_end"
+      run_as:
+        service_principal_name: ${var.automation_service_principal_name}
       environments:
         - environment_key: Default
           spec:
@@ -16,10 +18,10 @@ resources:
           min_retry_interval_millis: 30000
           timeout_seconds: 600
           notebook_task:
-            notebook_path: ../src/notebooks/01_bronze.py
+            notebook_path: ../../../../../projects/adr_pharmacovigilance/entry_points/01_bronze.py
             base_parameters:
-              catalog: "${var.catalog}"
-              schema: "${var.schema}"
+              catalog: "${var.adr_catalog}"
+              schema: "medallion"
               raw_dir: "${workspace.file_path}/data/raw"
               landing_volume: "${var.landing_volume}"
         - task_key: silver_transform
@@ -27,20 +29,20 @@ resources:
           environment_key: Default
           timeout_seconds: 600
           notebook_task:
-            notebook_path: ../src/notebooks/02_silver.py
+            notebook_path: ../../../../../projects/adr_pharmacovigilance/entry_points/02_silver.py
             base_parameters:
-              catalog: "${var.catalog}"
-              schema: "${var.schema}"
+              catalog: "${var.adr_catalog}"
+              schema: "medallion"
               raw_dir: "${workspace.file_path}/data/raw"
         - task_key: gold_wap_publish
           depends_on: [{task_key: silver_transform}]
           environment_key: Default
           timeout_seconds: 600
           notebook_task:
-            notebook_path: ../src/notebooks/03_gold_wap.py
+            notebook_path: ../../../../../projects/adr_pharmacovigilance/entry_points/03_gold_wap.py
             base_parameters:
-              catalog: "${var.catalog}"
-              schema: "${var.schema}"
+              catalog: "${var.adr_catalog}"
+              schema: "medallion"
         - task_key: sql_validation
           depends_on: [{task_key: gold_wap_publish}]
           timeout_seconds: 300
@@ -49,8 +51,8 @@ resources:
             file:
               path: ../sql/validate_outputs.sql
             parameters:
-              catalog: "${var.catalog}"
-              schema: "${var.schema}"
+              catalog: "${var.adr_catalog}"
+              schema: "medallion"
         - task_key: pharmacovigilance_dashboard
           depends_on: [{task_key: sql_validation}]
           environment_key: Default
@@ -58,8 +60,8 @@ resources:
           notebook_task:
             notebook_path: ../src/notebooks/04_dashboard.py
             base_parameters:
-              catalog: "${var.catalog}"
-              schema: "${var.schema}"
+              catalog: "${var.adr_catalog}"
+              schema: "medallion"
       permissions:
         - service_principal_name: ${var.automation_service_principal_name}
           level: CAN_MANAGE

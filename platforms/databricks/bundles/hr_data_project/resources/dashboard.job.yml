@@ -2,6 +2,8 @@ resources:
   jobs:
     hr_data_project_dashboard_job:
       name: "${var.environment_label} | hr_data_project | Analytics"
+      run_as:
+        service_principal_name: ${var.automation_service_principal_name}
       tags:
         managed_by: data-automation-services
         automation_owner: data-automation-services
@@ -23,8 +25,8 @@ resources:
           notebook_task:
             notebook_path: ../src/notebooks/04_dashboard.py
             base_parameters:
-              catalog: "${var.catalog}"
-              schema: "${var.schema}"
+              catalog: "${var.hr_catalog}"
+              schema: "medallion"
       permissions:
         - service_principal_name: ${var.automation_service_principal_name}
           level: CAN_MANAGE

@@ -23,5 +23,5 @@ resources:
           notebook_task:
             notebook_path: ${workspace.root_path}/projects/pos_inventory_analytics/entry_points/dashboard.py
             base_parameters:
-              catalog: "${var.catalog}"
-              schema: "${var.schema}"
+              catalog: "${var.pos_inv_catalog}"
+              schema: "medallion"

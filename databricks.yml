@@ -1,63 +1,74 @@
 bundle:
-  name: pos_retail_analytics
+  name: databricks_workflows
 
 include:
-  - resources/*.yml
+  - platforms/databricks/bundles/*/resources/*.yml
 
 sync:
   include:
-    - transformations/**
-    - notebooks/**
-    - dashboards/**
-    - scripts/**
-    - tests/**
-    - requirements-dev.txt
+    - projects/**
+    - platforms/databricks/bundles/**
+    - platforms/databricks/dashboards/**
   exclude:
-    - dashboards/*.lvdash.json
+    - platforms/databricks/bundles/*/.databricks/**
 
 variables:
-  warehouse_id:
-    description: SQL warehouse used to publish dashboard datasets.
-  catalog:
-    description: Unity Catalog catalog for deployed pipeline outputs.
-    default: workspace
-  schema:
-    description: Unity Catalog schema for deployed pipeline outputs.
-    default: default
-  dashboard_parent_path:
-    description: Workspace folder where the dashboard asset is deployed.
-    default: /Workspace/Users/alutakome@nda.or.ug
-  pipeline_name:
-    description: Deployed pipeline display name.
-    default: POS Retail — Medallion Ingestion
-  dashboard_name:
-    description: Deployed dashboard display name.
-    default: POS Retail — Bakehouse Analytics
+  # Shared across projects (same physical resource / same naming convention everywhere)
+  automation_service_principal_name:
+    description: Service-principal application ID that owns and runs automation assets
+    default: e553c7e6-ec16-4dba-b19d-39f24d43486b
+  sql_warehouse_id:
+    description: Shared serverless SQL warehouse used for validation queries across projects
+    default: cc91c315736f92f8
+  landing_volume:
+    description: Terraform-managed raw landing volume name (shared convention across projects)
+    default: raw_landing
+  environment_label:
+    description: Uppercase environment label used in Databricks asset display names
+  code_sha:
+    description: Git commit SHA used by the resumable stage execution identity (pass via --var at deploy time)
+
+  # Per-project Unity Catalog catalogs (kept distinct — one bundle, seven independent catalogs)
+  adr_catalog:
+    description: Unity Catalog catalog for adr_pharmacovigilance
+  chess_catalog:
+    description: Unity Catalog catalog for chess_grandmaster
+  hr_catalog:
+    description: Unity Catalog catalog for hr_data_project
+  unicef_catalog:
+    description: Unity Catalog catalog for humanitarian_supply_chain
+  nba_catalog:
+    description: Unity Catalog catalog for nba_analytics
+  pos_inv_catalog:
+    description: Unity Catalog catalog for pos_inventory_analytics
+  funding_catalog:
+    description: Unity Catalog catalog for programme_funding_reconciliation
 
 targets:
   dev:
-    mode: development
     default: true
+    mode: production
     workspace:
-      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
+      root_path: /Workspace/Users/${var.automation_service_principal_name}/.bundle/${bundle.name}/${bundle.target}
     variables:
-      catalog: workspace
-      schema: default
-      dashboard_parent_path: /Workspace/Users/${workspace.current_user.userName}
-    resources:
-      pipelines:
-        pos_retail_medallion:
-          development: true
-          continuous: false
+      environment_label: DEV
+      adr_catalog: project_10_adr_pharmacovigilance_dev
+      chess_catalog: project_05_chess_grandmaster_dev
+      hr_catalog: hr_data_project_dev
+      unicef_catalog: project_07_unicef_supply_chain_dev
+      nba_catalog: project_13_nba_analytics_dev
+      pos_inv_catalog: project_12_pos_inventory_analytics_dev
+      funding_catalog: project_08_programme_funding_reconciliation_dev
   prod:
     mode: production
     workspace:
-      root_path: /Workspace/Users/alutakome@nda.or.ug/.bundle/${bundle.name}/${bundle.target}
-    permissions:
-      - user_name: alutakome@nda.or.ug
-        level: CAN_MANAGE
-    resources:
-      pipelines:
-        pos_retail_medallion:
-          development: false
-          continuous: false
+      root_path: /Workspace/Users/${var.automation_service_principal_name}/.bundle/${bundle.name}/${bundle.target}
+    variables:
+      environment_label: PRD
+      adr_catalog: project_10_adr_pharmacovigilance_prod
+      chess_catalog: project_05_chess_grandmaster_prod
+      hr_catalog: hr_data_project_prod
+      unicef_catalog: project_07_unicef_supply_chain_prod
+      nba_catalog: project_13_nba_analytics_prod
+      pos_inv_catalog: project_12_pos_inventory_analytics_prod
+      funding_catalog: project_08_programme_funding_reconciliation_prod
