@@ -3,7 +3,23 @@ services:
     build:
       context: .
       dockerfile: .devcontainer/Dockerfile
+      target: base
     working_dir: /workspace
     volumes:
       - .:/workspace
     command: bash scripts/local_ci.sh
+
+  # Interactive dev container: adds a JVM, PySpark + Delta Lake, and
+  # JupyterLab on top of the `ci` image so a Jupyter kernel can run real
+  # local Spark against fixture data. Not used by CI — see STACK.md.
+  dev:
+    build:
+      context: .
+      dockerfile: .devcontainer/Dockerfile
+      target: dev
+    working_dir: /workspace
+    volumes:
+      - .:/workspace
+    ports:
+      - "8888:8888"
+    command: sleep infinity

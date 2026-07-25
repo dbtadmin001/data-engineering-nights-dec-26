@@ -1,7 +1,7 @@
 {
-  "name": "pos-retail-bundle-dev",
+  "name": "databricks-workflows-dev",
   "dockerComposeFile": ["../docker-compose.yml"],
-  "service": "ci",
+  "service": "dev",
   "workspaceFolder": "/workspace",
   "customizations": {
     "vscode": {
@@ -10,9 +10,10 @@
       },
       "extensions": [
         "ms-python.python",
-        "charliermarsh.ruff"
+        "charliermarsh.ruff",
+        "ms-toolsai.jupyter"
       ]
     }
   },
-  "postCreateCommand": "pip install --no-cache-dir -r requirements-dev.txt"
+  "postCreateCommand": "pip install --no-cache-dir -r requirements-dev.txt -r requirements-dev-jupyter.txt"
 }
