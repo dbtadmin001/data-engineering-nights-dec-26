@@ -1,0 +1,88 @@
+resources:
+  jobs:
+    flight_ops_intelligence_end_to_end_job:
+      name: '[${bundle.target}] flight_ops_intelligence_end_to_end'
+      environments:
+      - environment_key: Default
+        spec:
+          base_environment: databricks_ml
+          dependencies:
+          - ../dist/*.whl
+      tasks:
+      - task_key: source_connectivity
+        environment_key: Default
+        max_retries: 1
+        min_retry_interval_millis: 30000
+        timeout_seconds: 60
+        python_wheel_task:
+          package_name: project_flight_ops_intelligence
+          entry_point: source_probe
+      - task_key: bronze_ingestion
+        depends_on:
+        - task_key: source_connectivity
+        environment_key: Default
+        max_retries: 1
+        min_retry_interval_millis: 30000
+        timeout_seconds: 300
+        python_wheel_task:
+          package_name: project_flight_ops_intelligence
+          entry_point: run_bronze
+          parameters:
+          - --catalog
+          - ${var.flight_catalog}
+          - --schema
+          - medallion
+          - --lamin
+          - '45.8389'
+          - --lomin
+          - '5.9962'
+          - --lamax
+          - '47.8229'
+          - --lomax
+          - '10.5226'
+          - --run-id
+          - '{{job.run_id}}'
+          - --request-timeout-seconds
+          - '20'
+          - --source-max-retries
+          - '3'
+      - task_key: silver_transform
+        depends_on:
+        - task_key: bronze_ingestion
+        environment_key: Default
+        timeout_seconds: 300
+        python_wheel_task:
+          package_name: project_flight_ops_intelligence
+          entry_point: run_silver
+          parameters:
+          - --catalog
+          - ${var.flight_catalog}
+          - --schema
+          - medallion
+      - task_key: gold_publish
+        depends_on:
+        - task_key: silver_transform
+        environment_key: Default
+        timeout_seconds: 300
+        python_wheel_task:
+          package_name: project_flight_ops_intelligence
+          entry_point: run_gold
+          parameters:
+          - --catalog
+          - ${var.flight_catalog}
+          - --schema
+          - medallion
+      - task_key: medallion_sql_validation
+        depends_on:
+        - task_key: gold_publish
+        sql_task:
+          file:
+            path: ../sql/validate_outputs.sql
+            source: WORKSPACE
+          warehouse_id: ${var.sql_warehouse_id}
+          parameters:
+            bronze_table: ${var.flight_catalog}.medallion.bronze_flight_states
+            silver_table: ${var.flight_catalog}.medallion.silver_flight_states
+            snapshot_table: ${var.flight_catalog}.medallion.gold_flight_activity_snapshot
+            country_table: ${var.flight_catalog}.medallion.gold_country_activity
+            altitude_table: ${var.flight_catalog}.medallion.gold_altitude_bands

@@ -1,0 +1,28 @@
+project:
+  name: flight_ops_intelligence
+  description: Real-time flight position monitoring from the OpenSky Network public feed (anonymous access)
+  version: "1.0.0"
+
+data_sources:
+  - name: opensky_states_all
+    type: api
+    location: https://opensky-network.org/api/states/all
+    auth: none
+
+medallion:
+  bronze_tables:
+    - bronze_flight_states
+  silver_tables:
+    - silver_flight_states
+  gold_tables:
+    - gold_flight_activity_snapshot
+    - gold_country_activity
+    - gold_altitude_bands
+
+environments:
+  dev:
+    catalog: project_flight_ops_intelligence_dev
+    schema: medallion
+  prod:
+    catalog: project_flight_ops_intelligence_prod
+    schema: medallion

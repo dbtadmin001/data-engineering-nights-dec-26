@@ -1,0 +1,53 @@
+# Data contracts for flight_ops_intelligence
+# See DATA_CONTRACTS.md for the authoritative, documented version of this table.
+
+bronze_flight_states:
+  description: Raw OpenSky state vector arrays, one row per (icao24, time_position, run_id); append-only immutable log
+  columns:
+    - name: icao24
+      type: string
+      nullable: false
+      description: 24-bit ICAO transponder address (unique aircraft identifier)
+    - name: time_position
+      type: long
+      nullable: true
+      description: Unix seconds of last position report
+    - name: state_vector_json
+      type: string
+      nullable: false
+      description: Full raw 17-element OpenSky state vector array, canonical JSON
+    - name: bounding_box
+      type: string
+      nullable: true
+    - name: run_id
+      type: string
+      nullable: false
+    - name: ingested_at
+      type: timestamp
+      nullable: false
+
+silver_flight_states:
+  description: Typed position reports, deduplicated on (icao24, time_position)
+  quality_rules:
+    - name: required_fields
+      rule: "icao24 IS NOT NULL AND time_position IS NOT NULL AND longitude IS NOT NULL AND latitude IS NOT NULL"
+      action: drop
+
+gold_flight_activity_snapshot:
+  description: Most recent known position per aircraft currently in view
+  grain:
+    - icao24
+
+gold_country_activity:
+  description: Aircraft counts by registered country of origin
+  grain:
+    - origin_country
+  aggregations:
+    - aircraft_count
+
+gold_altitude_bands:
+  description: Aircraft counts by altitude band (ground/low/cruise/high/unknown)
+  grain:
+    - altitude_band
+  aggregations:
+    - aircraft_count

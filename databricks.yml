@@ -45,6 +45,8 @@ variables:
     description: Unity Catalog catalog for programme_funding_reconciliation
   seismic_catalog:
     description: Unity Catalog catalog for seismic_risk_monitor
+  flight_catalog:
+    description: Unity Catalog catalog for flight_ops_intelligence
 
 targets:
   dev:
@@ -62,6 +64,7 @@ targets:
       pos_inv_catalog: project_12_pos_inventory_analytics_dev
       funding_catalog: project_08_programme_funding_reconciliation_dev
       seismic_catalog: project_seismic_risk_monitor_dev
+      flight_catalog: project_flight_ops_intelligence_dev
   prod:
     mode: production
     workspace:
@@ -76,3 +79,4 @@ targets:
       pos_inv_catalog: project_12_pos_inventory_analytics_prod
       funding_catalog: project_08_programme_funding_reconciliation_prod
       seismic_catalog: project_seismic_risk_monitor_prod
+      flight_catalog: project_flight_ops_intelligence_prod
