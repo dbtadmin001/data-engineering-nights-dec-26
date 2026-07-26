@@ -40,7 +40,7 @@
 - ETag incremental ingestion
 - Large-scale flattening
 - WAP data quality pattern
-- SCD Type 2 player profile history
+- SCD Type 2 player profile history — done; see `PLAYER_PROFILE_HISTORY.md`
 - Chispa tests
 - Optional dbt marts
 

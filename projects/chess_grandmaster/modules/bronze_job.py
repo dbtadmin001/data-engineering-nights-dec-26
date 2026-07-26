@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import argparse
+import itertools
 import json
 import os
 import uuid
+from collections.abc import Iterator
 
 from pyspark.sql import SparkSession
 
@@ -15,7 +17,7 @@ from .bronze import (
     to_bronze_dataframe,
     upsert_checkpoint,
 )
-from .sources import ChessComClient
+from .sources import ApiResource, ChessComClient
 
 
 DEFAULT_USER_AGENT = "databricks-blueprints-chess-mvp/0.1 (github: alutadbt)"
@@ -54,6 +56,17 @@ def source_probe() -> None:
     )
 
 
+def _iter_profiles(
+    client: ChessComClient, usernames: list[str], conditionals: dict[str, dict[str, str]]
+) -> Iterator[ApiResource]:
+    """Yield one profile resource per user, reusing the same conditional-GET
+    machinery as game/archive fetches (SCD2 player profile history)."""
+    for username in usernames:
+        url = f"{ChessComClient.BASE_URL}/player/{username}"
+        cond = conditionals.get(url, {})
+        yield client.get("profile", url, etag=cond.get("etag"), last_modified=cond.get("last_modified"))
+
+
 def main() -> None:
     args = parser().parse_args()
     spark = SparkSession.builder.getOrCreate()
@@ -66,13 +79,16 @@ def main() -> None:
         max_retries=args.source_max_retries,
     )
     usernames = [value.strip().lower() for value in args.usernames.split(",") if value.strip()]
-    resources = client.iter_user_games(
+    conditionals = checkpoint_conditionals(spark, checkpoint_table) or latest_conditionals(
+        spark, table_name
+    )
+    game_resources = client.iter_user_games(
         usernames=usernames,
         archive_months=args.archive_months,
-        conditionals=checkpoint_conditionals(spark, checkpoint_table)
-        or latest_conditionals(spark, table_name),
+        conditionals=conditionals,
         known_archives=latest_archive_urls(spark, table_name),
     )
+    resources = itertools.chain(_iter_profiles(client, usernames, conditionals), game_resources)
     run_id = args.run_id or str(uuid.uuid4())
     rows_before = spark.table(table_name).count() if spark.catalog.tableExists(table_name) else 0
     inserted = 0

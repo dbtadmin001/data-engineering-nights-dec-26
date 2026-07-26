@@ -24,5 +24,10 @@ venv/
 htmlcov/
 .coverage
 
+# Local Spark test runs (dev container)
+spark-warehouse/
+metastore_db/
+derby.log
+
 # macOS
 .DS_Store

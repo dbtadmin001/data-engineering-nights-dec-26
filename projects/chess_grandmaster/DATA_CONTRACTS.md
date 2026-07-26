@@ -35,5 +35,8 @@
 | `chess_gold_opening_performance` | `target_username`, `opening` | Games, wins, average opponent rating and win rate | Full publish from accepted Silver |
 | `chess_gold_rating_progression` | `target_username`, `game_date` | End-of-day rating and change from prior active day | Full publish from accepted Silver |
 | `chess_gold_player_summary` | `target_username` | Games, active days, outcomes, ratings, date bounds and win rate | Full publish from accepted Silver |
+| `chess_silver_player_profile_history` | `target_username`, `version_rank` | SCD2: title/status over time (see `PLAYER_PROFILE_HISTORY.md`) | Deterministic full rebuild from Bronze profile records |
+| `chess_gold_title_history` | `target_username`, `changed_at` | Detected title transitions (including first-observed title) | Full publish from Silver profile history |
+| `chess_gold_current_titles` | `target_username` | Latest known title/status per player | Full publish from Silver profile history |
 
 All MVP tables are non-PII public chess data owned by this project. P05-M03 replaces direct Silver-to-Gold execution with stage, audit, and conditional publish; Gold tables must not be enabled for production before that gate passes.

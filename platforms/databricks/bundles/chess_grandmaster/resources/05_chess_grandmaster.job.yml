@@ -86,3 +86,6 @@ resources:
             daily_table: ${var.chess_catalog}.medallion.chess_gold_daily_activity
             opening_table: ${var.chess_catalog}.medallion.chess_gold_opening_performance
             rating_table: ${var.chess_catalog}.medallion.chess_gold_rating_progression
+            profile_history_table: ${var.chess_catalog}.medallion.chess_silver_player_profile_history
+            title_history_table: ${var.chess_catalog}.medallion.chess_gold_title_history
+            current_titles_table: ${var.chess_catalog}.medallion.chess_gold_current_titles
