@@ -1,0 +1,82 @@
+resources:
+  jobs:
+    seismic_risk_monitor_end_to_end_job:
+      name: '[${bundle.target}] seismic_risk_monitor_end_to_end'
+      environments:
+      - environment_key: Default
+        spec:
+          base_environment: databricks_ml
+          dependencies:
+          - ../dist/*.whl
+      tasks:
+      - task_key: source_connectivity
+        environment_key: Default
+        max_retries: 1
+        min_retry_interval_millis: 30000
+        timeout_seconds: 60
+        python_wheel_task:
+          package_name: project_seismic_risk_monitor
+          entry_point: source_probe
+      - task_key: bronze_ingestion
+        depends_on:
+        - task_key: source_connectivity
+        environment_key: Default
+        max_retries: 1
+        min_retry_interval_millis: 30000
+        timeout_seconds: 300
+        python_wheel_task:
+          package_name: project_seismic_risk_monitor
+          entry_point: run_bronze
+          parameters:
+          - --catalog
+          - ${var.seismic_catalog}
+          - --schema
+          - medallion
+          - --feed-variant
+          - all_day
+          - --run-id
+          - '{{job.run_id}}'
+          - --request-timeout-seconds
+          - '20'
+          - --source-max-retries
+          - '3'
+      - task_key: silver_transform
+        depends_on:
+        - task_key: bronze_ingestion
+        environment_key: Default
+        timeout_seconds: 300
+        python_wheel_task:
+          package_name: project_seismic_risk_monitor
+          entry_point: run_silver
+          parameters:
+          - --catalog
+          - ${var.seismic_catalog}
+          - --schema
+          - medallion
+      - task_key: gold_publish
+        depends_on:
+        - task_key: silver_transform
+        environment_key: Default
+        timeout_seconds: 300
+        python_wheel_task:
+          package_name: project_seismic_risk_monitor
+          entry_point: run_gold
+          parameters:
+          - --catalog
+          - ${var.seismic_catalog}
+          - --schema
+          - medallion
+      - task_key: medallion_sql_validation
+        depends_on:
+        - task_key: gold_publish
+        sql_task:
+          file:
+            path: ../sql/validate_outputs.sql
+            source: WORKSPACE
+          warehouse_id: ${var.sql_warehouse_id}
+          parameters:
+            bronze_table: ${var.seismic_catalog}.medallion.bronze_seismic_events
+            silver_table: ${var.seismic_catalog}.medallion.silver_seismic_events
+            daily_table: ${var.seismic_catalog}.medallion.gold_seismic_activity_daily
+            high_risk_table: ${var.seismic_catalog}.medallion.gold_high_risk_events
+            regional_table: ${var.seismic_catalog}.medallion.gold_regional_summary

@@ -1,0 +1,54 @@
+# Data contracts for seismic_risk_monitor
+# See DATA_CONTRACTS.md for the authoritative, documented version of this table.
+
+bronze_seismic_events:
+  description: Raw USGS GeoJSON features, one row per (event_id, run_id); append-only immutable log
+  columns:
+    - name: event_id
+      type: string
+      nullable: false
+      description: USGS stable event identifier (e.g. us7000t3hq)
+    - name: feature_json
+      type: string
+      nullable: false
+      description: Full raw GeoJSON Feature, canonical JSON
+    - name: source_feed
+      type: string
+      nullable: false
+      description: Feed variant polled (e.g. all_day)
+    - name: run_id
+      type: string
+      nullable: false
+    - name: ingested_at
+      type: timestamp
+      nullable: false
+
+silver_seismic_events:
+  description: Typed, deduplicated current event state; MERGE-upserted keyed on event_id by latest updated_time
+  quality_rules:
+    - name: required_fields
+      rule: "event_id IS NOT NULL AND magnitude IS NOT NULL AND event_time IS NOT NULL"
+      action: drop
+
+gold_seismic_activity_daily:
+  description: Daily event counts and magnitude stats by risk tier
+  grain:
+    - event_date
+    - risk_tier
+  aggregations:
+    - event_count
+    - avg_magnitude
+    - max_magnitude
+
+gold_high_risk_events:
+  description: Standing watch list of moderate-or-above / tsunami-flagged / alert-flagged events
+  grain:
+    - event_id
+
+gold_regional_summary:
+  description: Event counts and max magnitude by coarse region (parsed from USGS place text)
+  grain:
+    - region
+  aggregations:
+    - event_count
+    - max_magnitude

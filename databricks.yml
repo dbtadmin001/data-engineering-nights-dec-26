@@ -43,6 +43,8 @@ variables:
     description: Unity Catalog catalog for pos_inventory_analytics
   funding_catalog:
     description: Unity Catalog catalog for programme_funding_reconciliation
+  seismic_catalog:
+    description: Unity Catalog catalog for seismic_risk_monitor
 
 targets:
   dev:
@@ -59,6 +61,7 @@ targets:
       nba_catalog: project_13_nba_analytics_dev
       pos_inv_catalog: project_12_pos_inventory_analytics_dev
       funding_catalog: project_08_programme_funding_reconciliation_dev
+      seismic_catalog: project_seismic_risk_monitor_dev
   prod:
     mode: production
     workspace:
@@ -72,3 +75,4 @@ targets:
       nba_catalog: project_13_nba_analytics_prod
       pos_inv_catalog: project_12_pos_inventory_analytics_prod
       funding_catalog: project_08_programme_funding_reconciliation_prod
+      seismic_catalog: project_seismic_risk_monitor_prod

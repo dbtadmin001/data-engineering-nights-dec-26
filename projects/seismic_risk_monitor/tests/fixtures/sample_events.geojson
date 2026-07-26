@@ -1,0 +1,85 @@
+{
+  "type": "FeatureCollection",
+  "metadata": {
+    "generated": 1785084094000,
+    "url": "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson",
+    "title": "USGS All Earthquakes, Past Day (fixture)",
+    "status": 200,
+    "api": "2.7.0",
+    "count": 4
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "id": "fx0000normal",
+      "properties": {
+        "mag": 2.4,
+        "magType": "ml",
+        "place": "12 km NW of Example City, California",
+        "time": 1785078159020,
+        "updated": 1785080740040,
+        "status": "reviewed",
+        "tsunami": 0,
+        "alert": null,
+        "sig": 96,
+        "felt": null,
+        "net": "ci"
+      },
+      "geometry": { "type": "Point", "coordinates": [-118.25, 34.05, 8.2] }
+    },
+    {
+      "type": "Feature",
+      "id": "fx0001revisable",
+      "properties": {
+        "mag": 5.2,
+        "magType": "mww",
+        "place": "80 km SE of Example Island, Alaska",
+        "time": 1785000000000,
+        "updated": 1785000600000,
+        "status": "reviewed",
+        "tsunami": 0,
+        "alert": null,
+        "sig": 400,
+        "felt": 12,
+        "net": "us"
+      },
+      "geometry": { "type": "Point", "coordinates": [-170.1, 52.3, 35.0] }
+    },
+    {
+      "type": "Feature",
+      "id": "fx0002tsunami",
+      "properties": {
+        "mag": 7.8,
+        "magType": "mww",
+        "place": "150 km E of Example Trench, Japan",
+        "time": 1785010000000,
+        "updated": 1785010500000,
+        "status": "reviewed",
+        "tsunami": 1,
+        "alert": "orange",
+        "sig": 980,
+        "felt": 4200,
+        "net": "us"
+      },
+      "geometry": { "type": "Point", "coordinates": [142.5, 38.1, 15.0] }
+    },
+    {
+      "type": "Feature",
+      "id": "fx0003malformed",
+      "properties": {
+        "mag": null,
+        "magType": null,
+        "place": "Unknown region",
+        "time": null,
+        "updated": 1785010500000,
+        "status": "automatic",
+        "tsunami": 0,
+        "alert": null,
+        "sig": null,
+        "felt": null,
+        "net": "us"
+      },
+      "geometry": { "type": "Point", "coordinates": [0.0, 0.0, 0.0] }
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+project:
+  name: seismic_risk_monitor
+  description: Real-time seismic risk monitoring from the USGS Earthquake Hazards Program public feed
+  version: "1.0.0"
+
+data_sources:
+  - name: usgs_earthquake_feed
+    type: api
+    location: https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson
+    auth: none
+
+medallion:
+  bronze_tables:
+    - bronze_seismic_events
+  silver_tables:
+    - silver_seismic_events
+  gold_tables:
+    - gold_seismic_activity_daily
+    - gold_high_risk_events
+    - gold_regional_summary
+
+environments:
+  dev:
+    catalog: project_seismic_risk_monitor_dev
+    schema: medallion
+  prod:
+    catalog: project_seismic_risk_monitor_prod
+    schema: medallion
