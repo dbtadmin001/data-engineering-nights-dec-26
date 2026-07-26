@@ -58,7 +58,7 @@ resources:
           environment_key: Default
           timeout_seconds: 600
           notebook_task:
-            notebook_path: ../src/notebooks/04_dashboard.py
+            notebook_path: ../../../../../projects/adr_pharmacovigilance/entry_points/04_dashboard.py
             base_parameters:
               catalog: "${var.adr_catalog}"
               schema: "medallion"
