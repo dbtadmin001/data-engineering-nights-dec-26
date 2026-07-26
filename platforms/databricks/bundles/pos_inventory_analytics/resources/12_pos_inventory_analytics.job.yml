@@ -44,7 +44,7 @@ resources:
           sql_task:
             warehouse_id: "${var.sql_warehouse_id}"
             file:
-              path: ../sql/validate_outputs.sql
+              path: ${workspace.root_path}/projects/pos_inventory_analytics/sql/validate_outputs.sql
             parameters:
               catalog: "${var.pos_inv_catalog}"
               schema: "medallion"
