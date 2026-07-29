@@ -7,4 +7,6 @@
 #   docker compose run --rm dev sh -c \
 #     "pip install -r platforms/onprem/requirements-ansible.txt && \
 #      ansible-galaxy collection install -r platforms/onprem/ansible/requirements.yml"
-ansible-core~=2.17.0
+# community.general (see ansible/requirements.yml) requires ansible-core
+# >= 2.18 as of its current release -- keep these two in sync if either bumps.
+ansible-core~=2.18.0
