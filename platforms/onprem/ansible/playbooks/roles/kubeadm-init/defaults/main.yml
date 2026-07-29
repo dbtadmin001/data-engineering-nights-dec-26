@@ -1,0 +1,4 @@
+---
+# 10.244.0.0/16 is Flannel's own documented default -- keep these two in
+# sync if either changes.
+pod_network_cidr: "10.244.0.0/16"

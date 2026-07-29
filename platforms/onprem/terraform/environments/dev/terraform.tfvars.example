@@ -1,0 +1,42 @@
+# Copy to terraform.tfvars and fill in real values for your vSphere
+# environment. Never commit terraform.tfvars itself.
+#
+# Credentials are NOT set here -- export VSPHERE_USER, VSPHERE_PASSWORD,
+# VSPHERE_SERVER as environment variables instead (the provider's default
+# lookup), matching how DATABRICKS_TOKEN/AWS credentials are handled
+# elsewhere in this repo: never in a committed file.
+
+datacenter      = "<YOUR_DATACENTER>"
+compute_cluster = "<YOUR_COMPUTE_CLUSTER>"
+datastore       = "<YOUR_DATASTORE>"
+network         = "<YOUR_PORT_GROUP>"
+template_name   = "<YOUR_CLOUD_INIT_TEMPLATE>"
+domain          = "example.internal"
+ipv4_netmask    = 24
+ipv4_gateway    = "10.0.0.1"
+ssh_public_key  = "ssh-ed25519 AAAA... ansible-access-key"
+
+# Dev-sized default: 1 control-plane, 2 workers.
+nodes = {
+  "onprem-dev-cp-1" = {
+    role       = "control_plane"
+    num_cpus   = 2
+    memory_mb  = 4096
+    disk_gb    = 40
+    ip_address = "10.0.0.10"
+  }
+  "onprem-dev-worker-1" = {
+    role       = "worker"
+    num_cpus   = 4
+    memory_mb  = 8192
+    disk_gb    = 80
+    ip_address = "10.0.0.11"
+  }
+  "onprem-dev-worker-2" = {
+    role       = "worker"
+    num_cpus   = 4
+    memory_mb  = 8192
+    disk_gb    = 80
+    ip_address = "10.0.0.12"
+  }
+}

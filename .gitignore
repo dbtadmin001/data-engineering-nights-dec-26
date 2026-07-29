@@ -2,6 +2,20 @@
 .databricks/
 *.bak
 
+# Terraform
+# .terraform.lock.hcl is intentionally NOT ignored -- commit it (pins
+# provider versions; see terraform-skill's version-management guidance).
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+crash.log
+crash.*.log
+
+# Ansible-generated inventory (rendered by Terraform, not hand-authored)
+platforms/onprem/ansible/inventory/*.ini
+
 # Python
 __pycache__/
 *.py[cod]

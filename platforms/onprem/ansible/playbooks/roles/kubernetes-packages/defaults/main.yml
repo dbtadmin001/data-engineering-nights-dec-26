@@ -1,0 +1,5 @@
+---
+# Pin explicitly and bump deliberately -- never track "latest" for a
+# control-plane component.
+kubernetes_minor_version: "1.31"
+kubernetes_package_version: "1.31.*"

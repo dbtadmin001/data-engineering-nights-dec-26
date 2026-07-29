@@ -49,10 +49,13 @@ reason dbt is scoped to Databricks-only and Kubernetes tooling is scoped to
 `platforms/aws/`: nothing in this repo currently uses them; adding them
 speculatively would just be unused surface area to maintain.
 
-- **Kafka**: would matter for the planned realtime multi-source projects
-  (Chess/Flight Ops/Retail/Seismic — none exist yet) *if* they end up
-  simulating message-bus ingestion locally. [Redpanda](https://redpanda.com/)
-  is a low-footprint, Kafka-API-compatible option for that as an *optional*
+- **Kafka**: would matter for the realtime multi-source projects
+  (`chess_grandmaster`, `flight_ops_intelligence`, `seismic_risk_monitor` —
+  all three built and shipped as simple poll-and-append/MERGE pipelines,
+  `retail_ops_360` not started) *if* any of them end up simulating
+  message-bus ingestion locally. None do today — all three built so far
+  poll a REST/GeoJSON feed directly. [Redpanda](https://redpanda.com/) is a
+  low-footprint, Kafka-API-compatible option for that as an *optional*
   compose service — add it, plus `confluent-kafka`/`kafka-python` in a
   project-specific requirements file (not here), once a real project needs
   it. Not added speculatively.
@@ -68,6 +71,15 @@ speculatively would just be unused surface area to maintain.
   Databricks itself. Scope it to `platforms/aws/` (its own requirements
   file) when AWS-adapter Spark code is actually being developed locally, the
   same way Kubernetes tooling is scoped there today.
+
+## Ansible (on-prem platform only)
+
+`ansible-core` is **not** in either image — it's scoped to
+`platforms/onprem/` via its own `requirements-ansible.txt`, same pattern as
+Kafka/Iceberg above. Ansible does not support native Windows as a control
+node (`os.get_blocking` doesn't exist there); install and run it inside the
+`dev` devcontainer service, never on the host directly. See
+`platforms/onprem/README.md`.
 
 ## Updating the pinned base image
 

@@ -1,0 +1,24 @@
+---
+# Runs only on the worker group (see playbooks/site.yml), after
+# kubeadm-init has run on control_plane and shared kubeadm_join_command
+# via set_fact/delegate_facts.
+
+- name: Check whether this node has already joined the cluster
+  ansible.builtin.stat:
+    path: /etc/kubernetes/kubelet.conf
+  register: kubelet_conf
+
+- name: Fail fast if the join command was never shared by the control-plane play
+  ansible.builtin.assert:
+    that:
+      - kubeadm_join_command is defined
+    fail_msg: >
+      kubeadm_join_command is not set -- the control_plane play in
+      playbooks/site.yml must run before this one in the same ansible-playbook
+      invocation (it is not persisted between separate runs).
+  when: not kubelet_conf.stat.exists
+
+- name: Run kubeadm join
+  ansible.builtin.command: "{{ kubeadm_join_command }}"
+  when: not kubelet_conf.stat.exists
+  changed_when: true

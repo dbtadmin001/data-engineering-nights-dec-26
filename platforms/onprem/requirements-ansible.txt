@@ -1,0 +1,10 @@
+# Scoped to platforms/onprem/ only, same pattern as Kafka/Iceberg in
+# STACK.md -- Ansible is not a global devcontainer dependency, only this
+# platform needs it.
+#
+# Install inside the dev devcontainer service (Ansible does not support
+# native Windows as a control node):
+#   docker compose run --rm dev sh -c \
+#     "pip install -r platforms/onprem/requirements-ansible.txt && \
+#      ansible-galaxy collection install -r platforms/onprem/ansible/requirements.yml"
+ansible-core~=2.17.0

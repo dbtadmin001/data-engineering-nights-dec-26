@@ -1,0 +1,29 @@
+---
+# Bootstraps a kubeadm cluster on the VMs Terraform provisioned (see
+# ../terraform/environments/dev, which renders ../inventory/dev.ini).
+# Run as a single ansible-playbook invocation -- the join-command handoff
+# from kubeadm-init to kubeadm-join happens via in-memory facts
+# (delegate_facts), not a persisted file, so control_plane and worker must
+# both run in the same invocation, in this order.
+#
+#   ansible-playbook playbooks/site.yml
+
+- name: Prepare every node (OS, container runtime, Kubernetes packages)
+  hosts: k8s_cluster
+  become: true
+  roles:
+    - common
+    - container-runtime
+    - kubernetes-packages
+
+- name: Initialize the control plane
+  hosts: control_plane
+  become: true
+  roles:
+    - kubeadm-init
+
+- name: Join worker nodes to the cluster
+  hosts: worker
+  become: true
+  roles:
+    - kubeadm-join
