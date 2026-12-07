@@ -135,7 +135,7 @@ else:
 downloaded = 0
 skipped = 0
 for dataset, folder in DATASETS.items():
-    prefix = f"{SOURCE_ROOT}/{folder}"
+    prefix = f"{SOURCE_ROOT}/{folder}/"
     blobs = _list_parquet_blobs(prefix)
     if not blobs:
         raise RuntimeError(f"No Parquet files found for WWI dataset: {dataset}")
