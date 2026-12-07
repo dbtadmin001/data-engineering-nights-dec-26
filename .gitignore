@@ -34,6 +34,11 @@ platforms/onprem/tls/*.key
 platforms/onprem/tls/*.pem
 .state/backups/
 
+# Fabric dbt local credentials and generated artifacts
+platforms/fabric/dbt/profiles.yml
+platforms/fabric/dbt/target/
+platforms/fabric/dbt/logs/
+
 # IDE
 .vscode/settings.json
 .idea/

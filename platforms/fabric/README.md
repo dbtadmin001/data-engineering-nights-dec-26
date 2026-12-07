@@ -1,0 +1,51 @@
+# Microsoft Fabric platform adapter
+
+This directory contains Fabric-specific workspace items, deployment settings,
+dbt integration, and validation. Shared POS Retail contracts and business logic
+remain in `projects/pos_retail/` and `src/core/`.
+
+## POS Retail workspace layout
+
+```text
+platforms/fabric/
+  workspace_items/       # Connect the Fabric workspace Git folder here
+  dbt/                   # Fabric Warehouse dbt project and profile template
+  environments/          # Non-secret dev/test/prod settings
+  pipelines/             # Fabric orchestration item definitions and notes
+  terraform/             # Workspace access and RBAC configuration
+  tests/                 # Fabric-specific validation and test guidance
+```
+
+`workspace_items/` uses Fabric's native Git item format. The first item is a
+read-only Spark environment check that verifies the connected development
+workspace can execute a notebook. It does not create tables or write data.
+
+Connect the Fabric development workspace to the `fabric` branch and set the Git
+folder to `platforms/fabric/workspace_items`. Fabric item definitions are kept
+in that folder so application code, dbt, Terraform, tests, and documentation do
+not get mistaken for workspace items during Git synchronization.
+
+## Local and remote validation
+
+The local development container will pin the developer toolchain and provide
+fast checks for shared Python transformations, contracts, and dbt parsing. A
+local Spark or SQL engine is useful for deterministic unit tests, but it does
+not emulate the Fabric control plane or Warehouse engine. Run Fabric-dependent
+checks in the development workspace before promotion.
+
+Do not put credentials in this repository. Use the VS Code sign-in for manual
+development and protected GitHub environment secrets or workload identity for
+automation. Do not target test or production data from local or pull request
+checks.
+
+## Promotion
+
+Use the branch and release flow in `PLATFORM_BRANCHING.md`. The initial
+`POS-RETAIL` workspace is development only. Add test and production workspaces
+and promotion automation after the first read-only notebook sync succeeds.
+
+## Current scope
+
+This scaffold intentionally does not claim a complete Fabric deployment. The
+workspace item is a smoke check; source ingestion, the Lakehouse, Warehouse
+models, dbt tests, RBAC resources, and release workflows are the next increments.

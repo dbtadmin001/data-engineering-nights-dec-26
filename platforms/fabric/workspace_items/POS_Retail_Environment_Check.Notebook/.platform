@@ -1,0 +1,12 @@
+{
+  "version": "2.0",
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/platform/platformProperties.json",
+  "config": {
+    "logicalId": "ca3beccd-79fa-4c71-a202-8ef50c3a69c1"
+  },
+  "metadata": {
+    "type": "Notebook",
+    "displayName": "POS Retail Environment Check",
+    "description": "Read-only Spark runtime smoke check for the POS Retail Fabric development workspace."
+  }
+}

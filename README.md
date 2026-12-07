@@ -46,7 +46,9 @@ See `platforms/databricks/README.md` for detailed deployment instructions.
 
 ### 3. Deploy to Fabric
 
-See `platforms/fabric/README.md` (coming soon)
+See [platforms/fabric/README.md](platforms/fabric/README.md). The Fabric adapter
+keeps native workspace item definitions separate from dbt, tests, Terraform,
+and deployment documentation.
 
 ### 4. Deploy to AWS
 
@@ -58,7 +60,9 @@ See `platforms/aws/README.md` (coming soon)
 feature-branch → PR → pr-checks.yml (shared CI) → merge → platform-specific deploy
 ```
 
-All merges to `main` require PR review and passing CI checks.
+See [PLATFORM_BRANCHING.md](PLATFORM_BRANCHING.md) for the `main` plus per-platform
+branch model and the dev → test → production promotion contract. Platform
+branches are `fabric`, `databricks`, `aws`, and `onprem`.
 
 ## Development
 
