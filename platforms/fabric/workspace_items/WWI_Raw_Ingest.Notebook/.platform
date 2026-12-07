@@ -1,0 +1,12 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "Notebook",
+    "displayName": "WWI Raw Ingest",
+    "description": "Downloads the bounded WWI sales sample from public Azure Blob Storage into Lakehouse Files and creates Bronze Delta tables."
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "2cb8c91e-3b6e-4f1d-b480-9a5c891401b4"
+  }
+}

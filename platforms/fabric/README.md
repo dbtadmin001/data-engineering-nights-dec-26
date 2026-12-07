@@ -16,9 +16,12 @@ platforms/fabric/
   tests/                 # Fabric-specific validation and test guidance
 ```
 
-`workspace_items/` uses Fabric's native Git item format. The first item is a
-read-only Spark environment check that verifies the connected development
-workspace can execute a notebook. It does not create tables or write data.
+`workspace_items/` uses Fabric's native Git item format. It contains a
+read-only Spark environment check and the WWI ingestion notebook. The ingestion
+notebook downloads a bounded sample from Microsoft's public Blob storage into
+Lakehouse Files, then creates Bronze Delta tables. It uses ETags and a manifest
+to avoid redownloading unchanged source files, and leaves existing Bronze
+tables untouched on reruns.
 
 Connect the Fabric development workspace to the `fabric` branch and set the Git
 folder to `platforms/fabric/workspace_items`. Fabric item definitions are kept
@@ -46,6 +49,8 @@ and promotion automation after the first read-only notebook sync succeeds.
 
 ## Current scope
 
-This scaffold intentionally does not claim a complete Fabric deployment. The
-workspace item is a smoke check; source ingestion, the Lakehouse, Warehouse
-models, dbt tests, RBAC resources, and release workflows are the next increments.
+The first executable Fabric data path is implemented, but it has not yet been
+run against the development workspace. Create the development Lakehouse, sync
+this branch, then use `platforms/fabric/scripts/run_notebook_job.py` to submit
+the Spark notebook job with the workspace, notebook, and Lakehouse IDs. Warehouse
+models, dbt checks, RBAC resources, and environment promotion are later increments.
