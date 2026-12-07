@@ -58,7 +58,10 @@ def run_job(
     timeout_seconds: int,
 ) -> int:
     token = get_access_token()
-    submit_url = f"{API_ROOT}/workspaces/{workspace_id}/items/{notebook_id}/jobs/RunNotebook/instances"
+    submit_url = (
+        f"{API_ROOT}/workspaces/{workspace_id}/items/{notebook_id}/jobs/instances"
+        "?jobType=RunNotebook"
+    )
     payload = {
         "executionData": {
             "compute": "Spark",
