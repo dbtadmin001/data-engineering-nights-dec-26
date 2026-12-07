@@ -8,6 +8,15 @@
 # META   }
 # META }
 
+# CELL ********************
+
+%%configure -f
+{
+  "defaultLakehouse": {
+    "name": "worldimporters001"
+  }
+}
+
 # MARKDOWN ********************
 
 # # WWI raw ingestion
@@ -15,7 +24,7 @@
 # Downloads a bounded set of public Wide World Importers Parquet files into the
 # selected Lakehouse Files area, then registers the source datasets as Bronze
 # Delta tables. Re-running this notebook skips unchanged raw files and existing
-# Bronze tables. The job runner supplies the development Lakehouse at runtime.
+# Bronze tables. The first configuration cell selects the development Lakehouse.
 
 # CELL ********************
 
@@ -39,12 +48,30 @@ MANIFEST_PATH = RAW_ROOT / ".source_manifest.json"
 # The one-year sales sample keeps the first Fabric development load bounded.
 # These are the dimensions referenced by the WWI Sale fact.
 DATASETS = {
-    "fact_sale_1y_full": "fact_sale_1y_full",
-    "dimension_city": "dimension_city",
-    "dimension_customer": "dimension_customer",
-    "dimension_date": "dimension_date",
-    "dimension_stock_item": "dimension_stock_item",
-    "dimension_employee": "dimension_employee",
+    "fact_sale_1y_full": {
+        "source_folder": "fact_sale_1y_full",
+        "table_name": "dbo.bronze_wwi_fact_sale_1y_full",
+    },
+    "dimension_city": {
+        "source_folder": "dimension_city",
+        "table_name": "dbo.bronze_wwi_dimension_city",
+    },
+    "dimension_customer": {
+        "source_folder": "dimension_customer",
+        "table_name": "dbo.bronze_wwi_dimension_customer",
+    },
+    "dimension_date": {
+        "source_folder": "dimension_date",
+        "table_name": "dbo.bronze_wwi_dimension_date",
+    },
+    "dimension_stock_item": {
+        "source_folder": "dimension_stock_item",
+        "table_name": "dbo.bronze_wwi_dimension_stock_item",
+    },
+    "dimension_employee": {
+        "source_folder": "dimension_employee",
+        "table_name": "dbo.bronze_wwi_dimension_employee",
+    },
 }
 
 
@@ -134,8 +161,9 @@ else:
 
 downloaded = 0
 skipped = 0
-for dataset, folder in DATASETS.items():
-    prefix = f"{SOURCE_ROOT}/{folder}/"
+for dataset, config in DATASETS.items():
+    source_folder = str(config["source_folder"])
+    prefix = f"{SOURCE_ROOT}/{source_folder}/"
     blobs = _list_parquet_blobs(prefix)
     if not blobs:
         raise RuntimeError(f"No Parquet files found for WWI dataset: {dataset}")
@@ -164,13 +192,13 @@ print(f"Raw landing complete: {downloaded} downloaded, {skipped} unchanged")
 
 # Create each table once. Existing Bronze tables are left intact on reruns.
 # This makes the initial load repeatable without overwriting user data.
-for dataset in DATASETS:
-    table_name = f"bronze_wwi_{dataset}"
+for dataset, config in DATASETS.items():
+    table_name = str(config["table_name"])
     if spark.catalog.tableExists(table_name):
         print(f"Keeping existing table {table_name}; no write performed")
         continue
 
-    source_path = f"Files/wwi-raw-data/{dataset}"
+    source_path = f"Files/wwi-raw-data/{config['source_folder']}"
     frame = spark.read.format("parquet").load(source_path)
     row_count = frame.count()
     if row_count == 0:

@@ -9,20 +9,21 @@ not require a Data Factory Copy activity or a portal-created source connection.
 To run the notebook programmatically from a developer terminal:
 
 1. Sign in with the Azure CLI: `az login`.
-2. Get the Fabric workspace, notebook, and development Lakehouse IDs from the
-   Fabric item URLs.
+2. Get the Fabric workspace and notebook IDs from their Fabric item URLs. The
+   notebook explicitly selects `worldimporters001` as its default Lakehouse;
+   pass `--lakehouse-id` only if you need to override that selection.
 3. Run:
 
    ```powershell
    python platforms/fabric/scripts/run_notebook_job.py `
      --workspace-id <workspace-guid> `
-     --notebook-id <notebook-guid> `
-     --lakehouse-id <lakehouse-guid>
+     --notebook-id <notebook-guid>
    ```
 
 The runner submits a Fabric Spark notebook job, passes the development
-Lakehouse as the run's default Lakehouse, and polls Fabric until the run
-completes. The notebook stages files with temporary names, validates their
+Spark execution mode and polls Fabric until the run completes. The notebook's
+first configuration cell selects the default Lakehouse by its hard-coded
+development name. The notebook stages files with temporary names, validates their
 sizes, and atomically renames them into the raw landing area. A manifest records
 source ETags so unchanged files are skipped. Bronze tables are created only if
 they do not already exist, making reruns safe for an existing development

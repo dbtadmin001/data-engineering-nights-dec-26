@@ -53,7 +53,7 @@ def api_request(url: str, token: str, method: str = "GET", body: dict | None = N
 def run_job(
     workspace_id: str,
     notebook_id: str,
-    lakehouse_id: str,
+    lakehouse_id: str | None,
     poll_seconds: int,
     timeout_seconds: int,
 ) -> int:
@@ -62,18 +62,16 @@ def run_job(
         f"{API_ROOT}/workspaces/{workspace_id}/items/{notebook_id}/jobs/instances"
         "?jobType=RunNotebook"
     )
-    payload = {
-        "executionData": {
-            "compute": "Spark",
-            "computeConfiguration": {
-                "defaultLakehouse": {
-                    "referenceType": "ById",
-                    "itemId": lakehouse_id,
-                    "workspaceId": workspace_id,
-                }
-            },
+    execution_data = {"compute": "Spark"}
+    if lakehouse_id:
+        execution_data["computeConfiguration"] = {
+            "defaultLakehouse": {
+                "referenceType": "ById",
+                "itemId": lakehouse_id,
+                "workspaceId": workspace_id,
+            }
         }
-    }
+    payload = {"executionData": execution_data}
     with api_request(submit_url, token, method="POST", body=payload) as response:
         location = response.headers.get("Location")
         retry_after = int(response.headers.get("Retry-After", poll_seconds))
@@ -104,7 +102,10 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--workspace-id", required=True, help="Fabric workspace ID")
     parser.add_argument("--notebook-id", required=True, help="Fabric notebook item ID")
-    parser.add_argument("--lakehouse-id", required=True, help="Development Lakehouse item ID")
+    parser.add_argument(
+        "--lakehouse-id",
+        help="Optional Lakehouse ID override; the notebook defaults to worldimporters001",
+    )
     parser.add_argument("--poll-seconds", type=int, default=20)
     parser.add_argument("--timeout-seconds", type=int, default=3600)
     args = parser.parse_args()
