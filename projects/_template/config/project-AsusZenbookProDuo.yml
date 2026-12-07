@@ -1,0 +1,9 @@
+project:
+  name: replace_me
+  description: Replace with a concise business objective.
+  owner: data-engineering@example.org
+  data_classification: internal
+  criticality: medium
+  tags: []
+sources: []
+outputs: []

@@ -1,0 +1,36 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    environment: dev
+    platform: global-flight-interceptor
+rule_files: [/etc/prometheus/alerts.yml]
+scrape_configs:
+  - job_name: prometheus
+    static_configs: [{targets: ["localhost:9090"]}]
+  - job_name: flight-api
+    metrics_path: /metrics
+    static_configs: [{targets: ["flight-query-api:8000"]}]
+  - job_name: redpanda
+    metrics_path: /public_metrics
+    static_configs: [{targets: ["flight-kafka:9644"]}]
+  - job_name: minio
+    metrics_path: /minio/v2/metrics/cluster
+    static_configs: [{targets: ["flight-minio:9000"]}]
+  - job_name: blackbox
+    metrics_path: /probe
+    params: {module: [http_2xx]}
+    static_configs:
+      - targets:
+          - http://flight-query-api:8000/api/v1/ready
+          - http://flight-dashboard:8080/healthz
+          - http://flight-iceberg-rest:8181/v1/config
+          - http://flight-minio:9000/minio/health/live
+          - http://flight-trino:8080/v1/info
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: flight-blackbox:9115

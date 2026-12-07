@@ -1,0 +1,18 @@
+FROM python:3.11-slim@sha256:9534e5a8e315485d4061ed659af0fd78a284c015f9b73661b41d6bab25604534 AS base
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
+WORKDIR /workspace
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends bash git \
+    && rm -rf /var/lib/apt/lists/*
+COPY requirements-dev.txt ./
+RUN pip install --no-cache-dir -r requirements-dev.txt
+
+FROM base AS dev
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends default-jdk-headless \
+    && rm -rf /var/lib/apt/lists/*
+COPY requirements-dev-jupyter.txt ./
+RUN pip install --no-cache-dir -r requirements-dev-jupyter.txt

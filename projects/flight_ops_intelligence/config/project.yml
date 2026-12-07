@@ -1,13 +1,114 @@
 project:
   name: flight_ops_intelligence
-  description: Real-time flight position monitoring from the OpenSky Network public feed (anonymous access)
+  display_name: Global Flight Interceptor
+  description: On-premises canonical flight-event ingestion from OpenSky or a deterministic simulator
   version: "1.0.0"
+  target_platforms:
+    - onprem
 
 data_sources:
   - name: opensky_states_all
     type: api
     location: https://opensky-network.org/api/states/all
+    auth: optional_oauth2_client_credentials
+    secret_environment:
+      client_id: OPENSKY_CLIENT_ID
+      client_secret: OPENSKY_CLIENT_SECRET
+  - name: simulator
+    type: deterministic_generator
     auth: none
+  - name: open_meteo
+    type: api
+    location: https://api.open-meteo.com/v1/forecast
+    auth: none
+    iteration: deferred
+  - name: airports
+    type: csv_reference
+    location: airports.csv
+    iteration: deferred
+
+ingestion:
+  canonical_schema_version: 1
+  raw_topic: aviation.aircraft.raw
+  kafka_key: aircraft_id
+  serialization: json
+
+flink_validation:
+  consumer_group: flight-interceptor-validation
+  startup_mode: group-offsets
+  valid_topic: aviation.aircraft.valid
+  quarantine_topic: aviation.aircraft.invalid
+  delivery_guarantee: at_least_once
+  checkpoint:
+    interval_ms: 10000
+    timeout_ms: 60000
+    minimum_pause_ms: 5000
+    maximum_concurrent: 1
+    tolerable_failures: 2
+    storage: ${FLINK_CHECKPOINT_STORAGE}
+
+flink_event_time:
+  input_topic: aviation.aircraft.valid
+  unique_topic: aviation.aircraft.unique
+  late_topic: aviation.aircraft.late
+  duplicate_topic: aviation.aircraft.duplicates
+  max_out_of_order_seconds: 30
+  idle_source_timeout_seconds: 60
+  maximum_event_age_seconds: 3600
+  maximum_future_skew_seconds: 60
+  deduplication_ttl_seconds: 86400
+  emit_duplicate_records: true
+  state_backend: hashmap
+
+conditional_enrichment_gate:
+  rule_id: LOW_ALTITUDE_WEATHER_ENRICHMENT
+  rule_version: "1"
+  altitude_threshold_feet: 5000
+  maximum_threshold_feet: 60000
+  comparison_operator: "<"
+  enrich_on_ground: true
+  required_topic: aviation.aircraft.enrichment_required
+  not_required_topic: aviation.aircraft.enrichment_not_required
+
+lakehouse:
+  catalog_type: rest
+  catalog_uri: ${ICEBERG_REST_URI}
+  warehouse: ${ICEBERG_WAREHOUSE}
+  object_store: minio
+  object_store_endpoint: ${MINIO_ENDPOINT}
+  namespace: aviation
+  tables:
+    enriched: flight_events_enriched
+    quarantine: flight_events_quarantine
+    enrichment_failures: flight_enrichment_failures
+  partition_transform: days(event_time)
+  format_version: 2
+  target_file_size_bytes: 134217728
+  write_distribution_mode: hash
+  raw_persistence: deferred
+
+airport_reference:
+  source: airports.csv
+  reference_topic: aviation.reference.airports
+  invalid_topic: aviation.reference.airports.invalid
+  output_topic: aviation.aircraft.airport_enriched
+  eligible_types:
+    - large_airport
+    - medium_airport
+    - small_airport
+  grid_cell_degrees: 1
+  maximum_match_distance_km: 250
+  matching_method: LAT_LON_GRID_HAVERSINE_V1
+  refresh_mode: versioned_atomic_snapshot
+
+analytics:
+  engine: trino
+  catalog: flight_lakehouse
+  source_schema: aviation
+  governed_schema: aviation_analytics
+  service_identity: flight_api
+  maximum_operational_window_hours: 24
+  maximum_historical_window_days: 90
 
 medallion:
   bronze_tables:
@@ -22,6 +123,9 @@ medallion:
 environments:
   dev:
     catalog: project_flight_ops_intelligence_dev
+    schema: medallion
+  test:
+    catalog: project_flight_ops_intelligence_test
     schema: medallion
   prod:
     catalog: project_flight_ops_intelligence_prod

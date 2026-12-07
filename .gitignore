@@ -22,10 +22,17 @@ __pycache__/
 *.egg-info/
 dist/
 build/
+**/node_modules/
+projects/flight_ops_intelligence/dashboard/dist/
 .venv/
 venv/
 .env
 .env.*
+!projects/flight_ops_intelligence/.env.example
+projects/flight_ops_intelligence/credentials.json
+platforms/onprem/tls/*.key
+platforms/onprem/tls/*.pem
+.state/backups/
 
 # IDE
 .vscode/settings.json

@@ -1,0 +1,9 @@
+name: flight_ops
+version: "1.0.0"
+config-version: 2
+profile: flight_ops
+model-paths: [models]
+clean-targets: [target]
+models:
+  flight_ops:
+    +materialized: table

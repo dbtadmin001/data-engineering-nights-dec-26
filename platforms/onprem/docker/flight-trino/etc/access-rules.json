@@ -1,0 +1,61 @@
+{
+  "catalogs": [
+    {
+      "user": "flight_admin",
+      "catalog": "flight_lakehouse|system",
+      "allow": "all"
+    },
+    {
+      "user": "flight_api",
+      "catalog": "flight_lakehouse|system",
+      "allow": "read-only"
+    },
+    {
+      "catalog": ".*",
+      "allow": "none"
+    }
+  ],
+  "schemas": [
+    {
+      "user": "flight_admin",
+      "catalog": "flight_lakehouse",
+      "schema": ".*",
+      "owner": true
+    },
+    {
+      "user": "flight_api",
+      "catalog": "flight_lakehouse",
+      "schema": "aviation_analytics",
+      "owner": false
+    },
+    {
+      "owner": false
+    }
+  ],
+  "tables": [
+    {
+      "user": "flight_admin",
+      "catalog": "system",
+      "schema": "jdbc",
+      "table": ".*",
+      "privileges": ["SELECT"]
+    },
+    {
+      "user": "flight_admin",
+      "catalog": "flight_lakehouse",
+      "schema": ".*",
+      "table": ".*",
+      "privileges": ["SELECT", "INSERT", "DELETE", "UPDATE", "OWNERSHIP", "GRANT_SELECT"]
+    },
+    {
+      "user": "flight_api",
+      "catalog": "flight_lakehouse",
+      "schema": "aviation_analytics",
+      "table": ".*",
+      "privileges": ["SELECT"]
+    },
+    {
+      "privileges": []
+    }
+  ]
+}

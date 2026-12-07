@@ -1,0 +1,45 @@
+name: On-prem hardening checks
+on:
+  pull_request:
+    paths:
+      - "platforms/onprem/**"
+      - "projects/flight_ops_intelligence/**"
+      - "docker-compose.yml"
+      - "scripts/onprem_*.ps1"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with: {terraform_version: "1.9.8"}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - uses: actions/setup-node@v4
+        with: {node-version: "22", cache: npm, cache-dependency-path: projects/flight_ops_intelligence/dashboard/package-lock.json}
+      - name: Install validation dependencies
+        run: pip install -r platforms/onprem/requirements-ansible.txt ruff pytest
+      - name: Terraform format and validate
+        working-directory: platforms/onprem/terraform/environments/dev
+        run: terraform fmt -check -recursive && terraform init -backend=false && terraform validate
+      - name: Ansible syntax
+        working-directory: platforms/onprem/ansible
+        run: ansible-playbook -i inventory/dev.ini.example playbooks/site.yml --syntax-check
+      - name: Python contracts
+        run: pytest projects/flight_ops_intelligence/tests_iteration1 projects/flight_ops_intelligence/tests_iteration2 projects/flight_ops_intelligence/tests_iteration3 projects/flight_ops_intelligence/tests_iteration4 projects/flight_ops_intelligence/tests_iteration5 projects/flight_ops_intelligence/tests_iteration6 projects/flight_ops_intelligence/tests_iteration7 projects/flight_ops_intelligence/tests_iteration8 projects/flight_ops_intelligence/tests_iteration9 projects/flight_ops_intelligence/tests_iteration11 projects/flight_ops_intelligence/tests_iteration12 -q
+      - name: Dashboard tests and build
+        working-directory: projects/flight_ops_intelligence/dashboard
+        run: npm ci && npm test && npm run build
+      - name: Compose and custom image validation
+        run: |
+          docker compose --profile flight-integration --profile flight-lakehouse --profile flight-observability config --quiet
+          docker build -f platforms/onprem/docker/flight-api/Dockerfile -t flight-api:${GITHUB_SHA} .
+          docker build -f platforms/onprem/docker/flight-dashboard/Dockerfile -t flight-dashboard:${GITHUB_SHA} .
+          docker build -f platforms/onprem/docker/flight-mock-weather/Dockerfile -t flight-mock-weather:${GITHUB_SHA} .
+      - name: Package immutable release
+        run: git archive --format=tar.gz --output=flight-onprem-${GITHUB_SHA}.tar.gz HEAD
+      - uses: actions/upload-artifact@v4
+        with: {name: "flight-onprem-${{ github.sha }}", path: "flight-onprem-*.tar.gz", retention-days: 14}

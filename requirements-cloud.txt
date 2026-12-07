@@ -1,0 +1,2 @@
+# Install only when developing the archived Databricks adapter.
+dbt-databricks==1.7.3

@@ -1,0 +1,5 @@
+flight_platform_root: /opt/global-flight-interceptor
+flight_data_root: /srv/global-flight-interceptor
+flight_release_archive: ""
+flight_environment: dev
+flight_compose_profiles: flight-integration,flight-lakehouse,flight-observability

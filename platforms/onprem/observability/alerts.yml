@@ -1,0 +1,53 @@
+groups:
+  - name: flight-platform
+    rules:
+      - alert: FastApiNotReady
+        expr: probe_success{instance=~".*api/v1/ready"} == 0
+        for: 2m
+        labels: {severity: critical, runbook: "FASTAPI_NOT_READY"}
+        annotations: {impact: "Dashboard queries are unavailable.", investigation: "Check API logs and Trino availability."}
+      - alert: DashboardUnavailable
+        expr: probe_success{instance=~".*dashboard.*"} == 0
+        for: 2m
+        labels: {severity: warning, runbook: "DASHBOARD_STALE"}
+        annotations: {impact: "Operational users cannot access the UI.", investigation: "Check Nginx container and API proxy."}
+      - alert: CatalogUnavailable
+        expr: probe_success{instance=~".*iceberg-rest.*"} == 0
+        for: 2m
+        labels: {severity: critical, runbook: "ICEBERG_COMMITS_FAILING"}
+        annotations: {impact: "Iceberg commits and metadata reads may stop.", investigation: "Check REST catalog logs and MinIO connectivity."}
+      - alert: MinioUnavailable
+        expr: probe_success{instance=~".*minio.*"} == 0
+        for: 2m
+        labels: {severity: critical, runbook: "MINIO_UNAVAILABLE"}
+        annotations: {impact: "Lakehouse reads and writes stop.", investigation: "Check MinIO health and disk availability."}
+      - alert: TrinoUnavailable
+        expr: probe_success{instance=~".*trino.*"} == 0
+        for: 2m
+        labels: {severity: warning, runbook: "TRINO_UNAVAILABLE"}
+        annotations: {impact: "Queries fail while streaming can continue.", investigation: "Check coordinator logs and catalog connectivity."}
+      - alert: ApiErrorRateHigh
+        expr: sum(rate(flight_api_responses_total{status=~"5.."}[5m])) / clamp_min(sum(rate(flight_api_responses_total[5m])), 0.001) > 0.05
+        for: 5m
+        labels: {severity: warning, runbook: "FASTAPI_NOT_READY"}
+        annotations: {impact: "More than 5% of API responses fail.", investigation: "Inspect correlation IDs and Trino timeouts."}
+      - alert: ApiTrinoTimeouts
+        expr: increase(flight_api_trino_timeouts_total[10m]) > 5
+        for: 5m
+        labels: {severity: warning, runbook: "TRINO_UNAVAILABLE"}
+        annotations: {impact: "Dashboard requests may time out.", investigation: "Inspect queued/slow Trino queries."}
+      - alert: KafkaPartitionUnavailable
+        expr: redpanda_cluster_unavailable_partitions > 0
+        for: 1m
+        labels: {severity: critical, runbook: "KAFKA_LAG_GROWING"}
+        annotations: {impact: "Events may not be publishable or consumable.", investigation: "Inspect Redpanda broker and partition health."}
+      - alert: KafkaConsumerLagHigh
+        expr: max(redpanda_kafka_consumer_group_lag_sum) > 10000
+        for: 10m
+        labels: {severity: warning, runbook: "KAFKA_LAG_GROWING"}
+        annotations: {impact: "Data freshness is falling behind.", investigation: "Identify the consumer group and check Flink backpressure."}
+      - alert: MinioCapacityLow
+        expr: minio_cluster_capacity_usable_free_bytes / minio_cluster_capacity_usable_total_bytes < 0.15
+        for: 15m
+        labels: {severity: warning, runbook: "DISK_CAPACITY_LOW"}
+        annotations: {impact: "Lakehouse writes may exhaust storage.", investigation: "Inspect bucket growth, snapshots and small files."}

@@ -1,0 +1,145 @@
+SET 'execution.runtime-mode' = 'streaming';
+SET 'execution.checkpointing.interval' = '$FLINK_CHECKPOINT_INTERVAL';
+SET 'execution.checkpointing.mode' = 'EXACTLY_ONCE';
+SET 'execution.checkpointing.timeout' = '$FLINK_CHECKPOINT_TIMEOUT';
+SET 'state.checkpoints.dir' = '$FLINK_CHECKPOINT_STORAGE';
+SET 'table.local-time-zone' = 'UTC';
+
+CREATE CATALOG flight_lakehouse WITH (
+  'type' = 'iceberg',
+  'catalog-type' = 'rest',
+  'uri' = '$ICEBERG_REST_URI',
+  'warehouse' = '$ICEBERG_WAREHOUSE',
+  'io-impl' = 'org.apache.iceberg.aws.s3.S3FileIO',
+  's3.endpoint' = '$MINIO_ENDPOINT',
+  's3.access-key-id' = '$MINIO_ACCESS_KEY',
+  's3.secret-access-key' = '$MINIO_SECRET_KEY',
+  's3.region' = '$MINIO_REGION',
+  's3.path-style-access' = '$MINIO_PATH_STYLE_ACCESS'
+);
+
+CREATE TEMPORARY TABLE enriched_kafka (payload STRING) WITH (
+  'connector' = 'kafka',
+  'topic' = '$KAFKA_ENRICHED_TOPIC',
+  'properties.bootstrap.servers' = '$KAFKA_BOOTSTRAP_SERVERS',
+  'properties.group.id' = '$FLINK_ICEBERG_CONSUMER_GROUP-enriched',
+  'scan.startup.mode' = '$FLINK_KAFKA_STARTUP_MODE',
+  'format' = 'raw'
+);
+
+CREATE TEMPORARY TABLE quarantine_kafka (payload STRING) WITH (
+  'connector' = 'kafka',
+  'topic' = '$KAFKA_INVALID_TOPIC',
+  'properties.bootstrap.servers' = '$KAFKA_BOOTSTRAP_SERVERS',
+  'properties.group.id' = '$FLINK_ICEBERG_CONSUMER_GROUP-quarantine',
+  'scan.startup.mode' = '$FLINK_KAFKA_STARTUP_MODE',
+  'format' = 'raw'
+);
+
+CREATE TEMPORARY TABLE failure_kafka (payload STRING) WITH (
+  'connector' = 'kafka',
+  'topic' = '$KAFKA_ENRICHMENT_FAILURE_TOPIC',
+  'properties.bootstrap.servers' = '$KAFKA_BOOTSTRAP_SERVERS',
+  'properties.group.id' = '$FLINK_ICEBERG_CONSUMER_GROUP-failure',
+  'scan.startup.mode' = '$FLINK_KAFKA_STARTUP_MODE',
+  'format' = 'raw'
+);
+
+EXECUTE STATEMENT SET
+BEGIN
+INSERT INTO flight_lakehouse.`$ICEBERG_NAMESPACE`.`$ICEBERG_ENRICHED_TABLE`
+SELECT
+  JSON_VALUE(payload, '$.event_id'),
+  JSON_VALUE(payload, '$.aircraft_id'),
+  JSON_VALUE(payload, '$.event_type'),
+  JSON_VALUE(payload, '$.source'),
+  JSON_VALUE(payload, '$.callsign'),
+  TRY_CAST(REPLACE(REPLACE(JSON_VALUE(payload, '$.event_time'), 'T', ' '), 'Z', '') AS TIMESTAMP_LTZ(6)),
+  TRY_CAST(REPLACE(REPLACE(JSON_VALUE(payload, '$.ingested_at'), 'T', ' '), 'Z', '') AS TIMESTAMP_LTZ(6)),
+  TRY_CAST(REPLACE(REPLACE(JSON_VALUE(payload, '$.processing_metadata.flink_processed_at'), 'T', ' '), 'Z', '') AS TIMESTAMP_LTZ(6)),
+  TRY_CAST(JSON_VALUE(payload, '$.latitude') AS DOUBLE),
+  TRY_CAST(JSON_VALUE(payload, '$.longitude') AS DOUBLE),
+  TRY_CAST(JSON_VALUE(payload, '$.altitude_meters') AS DOUBLE),
+  TRY_CAST(JSON_VALUE(payload, '$.altitude_feet') AS DOUBLE),
+  TRY_CAST(JSON_VALUE(payload, '$.on_ground') AS BOOLEAN),
+  TRY_CAST(JSON_VALUE(payload, '$.velocity_mps') AS DOUBLE),
+  JSON_VALUE(payload, '$.rule_id'),
+  JSON_VALUE(payload, '$.rule_version'),
+  JSON_VALUE(payload, '$.rule_reason'),
+  TRY_CAST(JSON_VALUE(payload, '$.rule_threshold_feet') AS DOUBLE),
+  TRY_CAST(JSON_VALUE(payload, '$.weather_enrichment_required') AS BOOLEAN),
+  JSON_VALUE(payload, '$.weather_enrichment_status'),
+  JSON_VALUE(payload, '$.weather_enrichment.provider'),
+  TRY_CAST(REPLACE(REPLACE(JSON_VALUE(payload, '$.weather_enrichment.request_time'), 'T', ' '), 'Z', '') AS TIMESTAMP_LTZ(6)),
+  TRY_CAST(REPLACE(REPLACE(JSON_VALUE(payload, '$.weather_enrichment.response_time'), 'T', ' '), 'Z', '') AS TIMESTAMP_LTZ(6)),
+  TRY_CAST(REPLACE(REPLACE(JSON_VALUE(payload, '$.weather_enrichment.provider_observation_time'), 'T', ' '), 'Z', '') AS TIMESTAMP_LTZ(6)),
+  TRY_CAST(JSON_VALUE(payload, '$.weather_enrichment.wind_speed') AS DOUBLE),
+  JSON_VALUE(payload, '$.weather_enrichment.wind_speed_unit'),
+  TRY_CAST(JSON_VALUE(payload, '$.weather_enrichment.wind_direction_degrees') AS DOUBLE),
+  TRY_CAST(JSON_VALUE(payload, '$.weather_enrichment.weather_code') AS INT),
+  TRY_CAST(JSON_VALUE(payload, '$.weather_enrichment.enrichment_latency_ms') AS DOUBLE),
+  JSON_VALUE(payload, '$.weather_enrichment.failure_code'),
+  JSON_VALUE(payload, '$.weather_enrichment.failure_message'),
+  TRY_CAST(JSON_VALUE(payload, '$.weather_enrichment.attempt_count') AS INT),
+  TRY_CAST(JSON_VALUE(payload, '$.weather_enrichment.weather_cache_hit') AS BOOLEAN),
+  JSON_VALUE(payload, '$.airport_enrichment.nearest_airport_id'),
+  JSON_VALUE(payload, '$.airport_enrichment.nearest_airport_code'),
+  JSON_VALUE(payload, '$.airport_enrichment.nearest_airport_name'),
+  TRY_CAST(JSON_VALUE(payload, '$.airport_enrichment.nearest_airport_distance_km') AS DOUBLE),
+  JSON_VALUE(payload, '$.airport_enrichment.airport_match_status'),
+  COALESCE(
+    JSON_VALUE(payload, '$.airport_enrichment.airport_reference_version'),
+    JSON_VALUE(payload, '$.airport_enrichment.reference_version_evaluated')
+  ),
+  COALESCE(JSON_VALUE(payload, '$.processing_metadata.pipeline_version'), 'iteration-5'),
+  TRY_CAST(JSON_VALUE(payload, '$.schema_version') AS INT),
+  COALESCE(JSON_VALUE(payload, '$.processing_metadata.environment'), '$FLIGHT_ENVIRONMENT'),
+  JSON_QUERY(payload, '$.source_metadata'),
+  CURRENT_TIMESTAMP,
+  JSON_VALUE(payload, '$.airport_enrichment.nearest_airport_type'),
+  JSON_VALUE(payload, '$.airport_enrichment.airport_matching_method'),
+  TRY_CAST(REPLACE(REPLACE(JSON_VALUE(payload, '$.airport_enrichment.airport_match_timestamp'), 'T', ' '), 'Z', '') AS TIMESTAMP_LTZ(6)),
+  TRY_CAST(JSON_VALUE(payload, '$.airport_enrichment.candidate_airports_examined') AS INT),
+  TRY_CAST(JSON_VALUE(payload, '$.airport_enrichment.matching_latency_ms') AS DOUBLE)
+FROM enriched_kafka;
+
+INSERT INTO flight_lakehouse.`$ICEBERG_NAMESPACE`.`$ICEBERG_QUARANTINE_TABLE`
+SELECT
+  JSON_VALUE(payload, '$.event_id'),
+  JSON_VALUE(payload, '$.aircraft_id'),
+  TRY_CAST(REPLACE(REPLACE(JSON_VALUE(payload, '$.event_time'), 'T', ' '), 'Z', '') AS TIMESTAMP_LTZ(6)),
+  JSON_VALUE(payload, '$.raw_payload'),
+  JSON_VALUE(payload, '$.kafka_topic'),
+  TRY_CAST(JSON_VALUE(payload, '$.kafka_partition') AS INT),
+  TRY_CAST(JSON_VALUE(payload, '$.kafka_offset') AS BIGINT),
+  JSON_VALUE(payload, '$.pipeline_stage'),
+  JSON_VALUE(payload, '$.error_category'),
+  JSON_VALUE(payload, '$.error_code'),
+  JSON_VALUE(payload, '$.error_message'),
+  COALESCE(
+    TRY_CAST(REPLACE(REPLACE(JSON_VALUE(payload, '$.quarantined_at'), 'T', ' '), 'Z', '') AS TIMESTAMP_LTZ(6)),
+    CURRENT_TIMESTAMP
+  ),
+  JSON_VALUE(payload, '$.pipeline_version')
+FROM quarantine_kafka;
+
+INSERT INTO flight_lakehouse.`$ICEBERG_NAMESPACE`.`$ICEBERG_FAILURE_TABLE`
+SELECT
+  JSON_VALUE(payload, '$.event_id'),
+  JSON_VALUE(payload, '$.aircraft_id'),
+  TRY_CAST(REPLACE(REPLACE(JSON_VALUE(payload, '$.event_time'), 'T', ' '), 'Z', '') AS TIMESTAMP_LTZ(6)),
+  JSON_VALUE(payload, '$.provider'),
+  TRY_CAST(JSON_VALUE(payload, '$.request_location.latitude') AS DOUBLE),
+  TRY_CAST(JSON_VALUE(payload, '$.request_location.longitude') AS DOUBLE),
+  JSON_VALUE(payload, '$.status'),
+  TRY_CAST(JSON_VALUE(payload, '$.attempts') AS INT),
+  JSON_VALUE(payload, '$.failure_code'),
+  JSON_VALUE(payload, '$.failure_message'),
+  TRY_CAST(REPLACE(REPLACE(JSON_VALUE(payload, '$.first_request_time'), 'T', ' '), 'Z', '') AS TIMESTAMP_LTZ(6)),
+  COALESCE(
+    TRY_CAST(REPLACE(REPLACE(JSON_VALUE(payload, '$.final_failure_time'), 'T', ' '), 'Z', '') AS TIMESTAMP_LTZ(6)),
+    CURRENT_TIMESTAMP
+  ),
+  JSON_VALUE(payload, '$.pipeline_version')
+FROM failure_kafka;
+END;

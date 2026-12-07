@@ -1,0 +1,56 @@
+---
+- name: Install operational host packages
+  ansible.builtin.apt:
+    name: [chrony, logrotate, ufw]
+    state: present
+    update_cache: true
+  tags: [host, security]
+
+- name: Ensure time synchronization is running
+  ansible.builtin.service:
+    name: chrony
+    state: started
+    enabled: true
+  tags: [host]
+
+- name: Set conservative file descriptor limit
+  ansible.builtin.copy:
+    dest: /etc/security/limits.d/90-flight-platform.conf
+    mode: "0644"
+    content: |
+      flight soft nofile 65536
+      flight hard nofile 65536
+  tags: [host]
+
+- name: Configure Docker container log rotation
+  ansible.builtin.copy:
+    dest: /etc/logrotate.d/flight-containers
+    mode: "0644"
+    content: |
+      /var/lib/docker/containers/*/*.log {
+        rotate 7
+        daily
+        size 100M
+        compress
+        missingok
+        copytruncate
+      }
+  tags: [host, logging]
+
+- name: Permit SSH and management interfaces from trusted CIDR
+  community.general.ufw:
+    rule: allow
+    src: "{{ flight_management_cidr }}"
+    port: "{{ item }}"
+    proto: tcp
+  loop: ["22", "443", "13000", "19090"]
+  when: flight_firewall_enabled | bool
+  tags: [firewall]
+
+- name: Enable default-deny firewall only when explicitly requested
+  community.general.ufw:
+    state: enabled
+    policy: deny
+    direction: incoming
+  when: flight_firewall_enabled | bool
+  tags: [firewall]

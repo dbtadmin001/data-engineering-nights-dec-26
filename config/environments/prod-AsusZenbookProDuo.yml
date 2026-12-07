@@ -1,0 +1,6 @@
+environment: prod
+deployment:
+  approval_required: true
+  data_retention_days: 365
+observability:
+  log_level: WARNING

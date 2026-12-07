@@ -5,8 +5,18 @@ architecture rationale, the Terraform/Ansible division of labor, and — most
 importantly — the verification-reality section: **this has not been tested
 against real vSphere infrastructure.** No credentials were available in the
 session that built it. It's a structurally-validated starting point
-(`terraform validate` passes against the real `vmware/vsphere` provider
-schema; `ansible-playbook --syntax-check` passes), not proven infrastructure.
+(`terraform validate` passes against the installed `vmware/vsphere` provider
+schema; Ansible YAML parses locally, while the current Windows Ansible CLI
+cannot execute), not proven infrastructure.
+
+## Application topology status
+
+The single-host Compose application deployment has been removed from the
+cluster bootstrap playbook. Development now uses one shared Flink session
+cluster rather than one mini-cluster per logical stage. Production inventory
+requires two data nodes and a distinct lightweight quorum node. Kubernetes
+application manifests and three-voter control-plane joining remain explicit
+release gates. See `projects/flight_ops_intelligence/operations/OPTIMIZED_TOPOLOGY.md`.
 
 ## Structure
 

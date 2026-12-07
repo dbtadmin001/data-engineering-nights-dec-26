@@ -1,0 +1,4 @@
+confluent-kafka==2.5.3
+fastapi==0.115.0
+minio==7.2.8
+uvicorn==0.30.6

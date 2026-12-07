@@ -1,0 +1,2 @@
+flight_firewall_enabled: false
+flight_management_cidr: 10.0.0.0/8

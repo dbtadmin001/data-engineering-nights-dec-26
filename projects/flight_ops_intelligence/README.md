@@ -1,18 +1,58 @@
 # Flight Ops Intelligence
 
-**Real-time flight position monitoring from the OpenSky Network public feed (anonymous access)**
+**On-premises flight-event ingestion plus the existing Databricks medallion implementation**
 
 ## Overview
 
-Polls OpenSky's public `states/all` endpoint for a configured bounding box,
-classifies each aircraft into a standard aviation altitude band, and
-maintains a current-position snapshot plus country/altitude rollups.
+Iteration 1 adds an on-premises ingestion path that converts OpenSky or
+deterministic simulator observations into canonical JSON events and publishes
+them to Kafka. See `ITERATION_1.md` for commands, contracts, configuration,
+tests, and current limitations.
 
-See `REQUIREMENTS.md`, `DATA_SOURCES.md`, and `DATA_CONTRACTS.md` for the
-full scope — including the documented decision to build anonymous-only for
-now (no OpenSky OAuth2 credentials available; the authenticated path
-covering flight history/arrivals/departures/tracks is explicitly deferred,
-not attempted unverified).
+Iteration 2 adds the first PyFlink job, consuming raw Kafka events and routing
+normalized valid records or classified quarantine records. See
+`ITERATION_2.md`.
+
+Iteration 3 adds canonical event time, bounded-out-of-orderness watermarks,
+late/stale/future routing, and managed-state deduplication. See
+`ITERATION_3.md`.
+
+Iteration 4 adds the explainable, configurable low-altitude enrichment gate
+without calling a weather provider. See `ITERATION_4.md`.
+
+Iteration 5 adds bounded asynchronous Open-Meteo enrichment. Iteration 6 adds
+checkpoint-aware persistence through the Iceberg REST Catalog into MinIO. See
+`ITERATION_5.md` and `ITERATION_6.md`.
+
+Iteration 7 independently versions OurAirports reference data and adds
+broadcast-state grid/Haversine nearest-airport enrichment before Iceberg
+persistence. See `ITERATION_7.md`.
+
+Iteration 8 configures Trino over the Iceberg REST Catalog and provides governed
+dashboard-ready SQL contracts. See `ITERATION_8.md`.
+
+Iteration 9 adds a read-only FastAPI service over those governed Trino views,
+including bounded operational queries and event evidence traces. See
+`ITERATION_9.md`.
+
+Iteration 10 adds the on-premises React/TypeScript operational dashboard,
+served by Nginx and consuming FastAPI exclusively. See `ITERATION_10.md`.
+
+Iteration 11 adds centralized engineering observability plus deterministic load,
+mock-provider, failure-drill, reconciliation, replay, and runbook assets. Its
+live capacity and recovery evidence remains pending. See `ITERATION_11.md`.
+
+Iteration 12 adds the final on-premises ownership, security, deployment,
+versioning, backup/recovery and readiness package. It explicitly records the
+remaining evidence blockers. See `ITERATION_12.md`.
+
+The earlier Spark/Delta and Databricks path remains present. The on-premises
+streaming path is environment-separated and does not replace that adapter.
+
+For a single implementation-grounded walkthrough of the complete on-premises
+path, including Kafka/Flink timing semantics, Trino queries, Iceberg
+incremental writes, and the materialized-view option, see
+[`END_TO_END_TUTORIAL.md`](END_TO_END_TUTORIAL.md).
 
 ## Structure
 

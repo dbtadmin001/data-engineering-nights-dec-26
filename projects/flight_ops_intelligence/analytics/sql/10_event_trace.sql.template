@@ -1,0 +1,80 @@
+-- Bind the same event ID to all three positional parameters. Never interpolate it.
+SELECT *
+FROM (
+    SELECT
+        event_id,
+        'ENRICHED' AS evidence_type,
+        event_time AS evidence_time,
+        aircraft_id,
+        weather_enrichment_status AS status,
+        CAST(NULL AS VARCHAR) AS error_code,
+        CAST(NULL AS VARCHAR) AS error_message,
+        ingested_at,
+        flink_processed_at,
+        persisted_at,
+        rule_id,
+        rule_version,
+        rule_reason,
+        weather_request_time,
+        weather_response_time,
+        airport_match_timestamp,
+        airport_match_status,
+        pipeline_version,
+        schema_version,
+        source_metadata_json
+    FROM flight_lakehouse.aviation.flight_events_enriched
+    WHERE event_id = ?
+
+    UNION ALL
+
+    SELECT
+        event_id,
+        'QUARANTINE',
+        COALESCE(event_time, quarantined_at),
+        aircraft_id,
+        error_category,
+        error_code,
+        error_message,
+        CAST(NULL AS TIMESTAMP(6) WITH TIME ZONE),
+        CAST(NULL AS TIMESTAMP(6) WITH TIME ZONE),
+        quarantined_at,
+        CAST(NULL AS VARCHAR),
+        CAST(NULL AS VARCHAR),
+        error_stage,
+        CAST(NULL AS TIMESTAMP(6) WITH TIME ZONE),
+        CAST(NULL AS TIMESTAMP(6) WITH TIME ZONE),
+        CAST(NULL AS TIMESTAMP(6) WITH TIME ZONE),
+        CAST(NULL AS VARCHAR),
+        pipeline_version,
+        CAST(NULL AS INTEGER),
+        CAST(NULL AS VARCHAR)
+    FROM flight_lakehouse.aviation.flight_events_quarantine
+    WHERE event_id = ?
+
+    UNION ALL
+
+    SELECT
+        event_id,
+        'WEATHER_FAILURE',
+        COALESCE(event_time, final_failure_time),
+        aircraft_id,
+        status,
+        failure_code,
+        failure_message,
+        CAST(NULL AS TIMESTAMP(6) WITH TIME ZONE),
+        CAST(NULL AS TIMESTAMP(6) WITH TIME ZONE),
+        final_failure_time,
+        CAST(NULL AS VARCHAR),
+        CAST(NULL AS VARCHAR),
+        CAST(NULL AS VARCHAR),
+        first_request_time,
+        final_failure_time,
+        CAST(NULL AS TIMESTAMP(6) WITH TIME ZONE),
+        CAST(NULL AS VARCHAR),
+        pipeline_version,
+        CAST(NULL AS INTEGER),
+        CAST(NULL AS VARCHAR)
+    FROM flight_lakehouse.aviation.flight_enrichment_failures
+    WHERE event_id = ?
+)
+ORDER BY evidence_time, evidence_type;

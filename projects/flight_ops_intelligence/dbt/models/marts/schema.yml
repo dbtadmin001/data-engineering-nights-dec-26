@@ -1,0 +1,12 @@
+version: 2
+
+models:
+  - name: flight_event_summary
+    description: Hourly operational summary of validated flight-position events.
+    columns:
+      - name: event_hour
+        data_tests: [not_null]
+      - name: event_count
+        data_tests: [not_null]
+      - name: distinct_aircraft
+        data_tests: [not_null]

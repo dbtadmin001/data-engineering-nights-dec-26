@@ -1,0 +1,4 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Flight Operations</title></head>
+<body><main><h1>Flight Operations Intelligence</h1><p id="status">Loading latest events...</p><pre id="events"></pre></main>
+<script>fetch('http://localhost:18000/api/v1/events').then(r=>r.json()).then(events=>{document.getElementById('status').textContent=`${events.length} latest validated events`;document.getElementById('events').textContent=JSON.stringify(events,null,2)}).catch(()=>document.getElementById('status').textContent='API unavailable')</script></body></html>

@@ -1,0 +1,16 @@
+flight_environment: dev
+flight_release_version: dev
+flight_platform_root: /opt/global-flight-interceptor
+flight_data_root: /srv/global-flight-interceptor
+flight_backup_root: /srv/backups/global-flight-interceptor
+flight_management_cidr: 10.0.0.0/8
+flight_firewall_enabled: false
+flight_compose_profiles: flight-integration,flight-lakehouse,flight-observability
+flight_release_archive: ""
+flight_expected_quorum_nodes: 1
+flight_expected_data_nodes: 2
+flight_flink_task_slots_per_data_node: 8
+flight_flink_default_parallelism: 4
+# Secrets are supplied by an external Ansible Vault file, never duplicated here:
+# vault_minio_access_key, vault_minio_secret_key, vault_grafana_admin_password,
+# vault_opensky_client_id, vault_opensky_client_secret.

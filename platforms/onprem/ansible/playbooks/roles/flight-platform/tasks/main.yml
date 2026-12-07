@@ -1,0 +1,78 @@
+---
+- name: Validate release and secret inputs
+  ansible.builtin.assert:
+    that:
+      - flight_environment in ['dev', 'test', 'prod']
+      - flight_release_version | length > 0
+      - vault_minio_access_key | length >= 3
+      - vault_minio_secret_key | length >= 12
+      - vault_grafana_admin_password | length >= 12
+      - flight_environment != 'prod' or flight_release_version != 'dev'
+    fail_msg: "Deployment configuration or required vault secrets are invalid."
+  no_log: true
+  tags: [validate, deploy]
+
+- name: Create dedicated platform group
+  ansible.builtin.group:
+    name: flight
+    system: true
+  tags: [deploy, identity]
+
+- name: Create non-login platform service account
+  ansible.builtin.user:
+    name: flight
+    group: flight
+    system: true
+    shell: /usr/sbin/nologin
+    create_home: false
+  tags: [deploy, identity]
+
+- name: Create platform directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: flight
+    mode: "{{ item.mode }}"
+  loop:
+    - {path: "{{ flight_platform_root }}/releases", mode: "0750"}
+    - {path: "{{ flight_data_root }}", mode: "0750"}
+  tags: [deploy]
+
+- name: Expand immutable release artifact
+  ansible.builtin.unarchive:
+    src: "{{ flight_release_archive }}"
+    dest: "{{ flight_platform_root }}/releases/{{ flight_release_version }}"
+    creates: "{{ flight_platform_root }}/releases/{{ flight_release_version }}/docker-compose.yml"
+  when: flight_release_archive | length > 0
+  notify: Restart flight platform
+  tags: [deploy, application]
+
+- name: Install restricted runtime environment
+  ansible.builtin.template:
+    src: flight.env.j2
+    dest: "{{ flight_platform_root }}/flight.env"
+    owner: root
+    group: flight
+    mode: "0640"
+  no_log: true
+  notify: Restart flight platform
+  tags: [configuration, secrets]
+
+- name: Point current symlink to selected release
+  ansible.builtin.file:
+    src: "{{ flight_platform_root }}/releases/{{ flight_release_version }}"
+    dest: "{{ flight_platform_root }}/current"
+    state: link
+    force: true
+  when: flight_release_archive | length > 0
+  notify: Restart flight platform
+  tags: [deploy, application]
+
+- name: Validate Compose configuration
+  ansible.builtin.command:
+    argv: [docker, compose, --env-file, "{{ flight_platform_root }}/flight.env", config, --quiet]
+    chdir: "{{ flight_platform_root }}/current"
+  changed_when: false
+  when: flight_release_archive | length > 0
+  tags: [validate, deploy]

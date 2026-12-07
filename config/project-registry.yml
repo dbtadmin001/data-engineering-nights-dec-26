@@ -1,0 +1,5 @@
+projects:
+  - name: flight_ops_intelligence
+    status: active
+    target_platforms: [onprem]
+    deployment_owner: data-engineering@example.org

@@ -1,0 +1,7 @@
+datasets:
+  replace_me:
+    layer: bronze
+    description: Replace with dataset contract.
+    primary_key: []
+    columns: []
+    quality_rules: []

@@ -2,27 +2,25 @@
 
 ## Source decision
 
-**Default executable source:** OpenSky Network REST API, anonymous access.
+**Default executable source:** OpenSky Network REST API with OAuth2
+client-credentials.
 
-No-key public access, verified live while scoping this project
-(2026-07-26): `GET /api/states/all` with a bounding box returned 84 real,
-current aircraft state vectors. OAuth2 client-credentials (authenticated,
-historical) access is explicitly deferred — see `REQUIREMENTS.md`'s
-decision — no credentials exist to build or verify it against today.
+Authenticated access is active in development. Credentials are loaded from
+environment variables or a read-only JSON secret and are never committed to an
+image or written to logs.
 
 ## Verified source registry
 
 | Source | Status | Documentation or endpoint | Authentication | Intended use | Constraints and decision |
 |---|---|---|---|---|---|
-| OpenSky `states/all` | PRIMARY_EXECUTABLE | `https://opensky-network.org/api/states/all` (docs: `https://openskynetwork.github.io/opensky-api/rest.html`) | None (anonymous) | Current aircraft position/velocity/altitude snapshots | Anonymous: current state only (no `time` param), 10s resolution, ~400 credits/day by IP. A bounding box (`lamin`/`lomin`/`lamax`/`lomax`) keeps result size tractable and credit usage predictable — global queries return thousands of aircraft. |
-| OpenSky OAuth2 endpoints (`/flights/*`, `/tracks`, historical `states/all`) | DEFERRED | `https://auth.opensky-network.org/auth/realms/opensky-network/protocol/openid-connect/token` | OAuth2 client-credentials | Flight history, arrivals/departures, trajectories | Not implemented — no credentials available to build or verify against. Revisit when credentials exist. |
+| OpenSky `states/all` | PRIMARY_EXECUTABLE | `https://opensky-network.org/api/states/all` (docs: `https://openskynetwork.github.io/opensky-api/rest.html`) | OAuth2 client credentials | Current aircraft position/velocity/altitude snapshots | Global calls return thousands of aircraft but visibility depends on OpenSky ground-receiver coverage. |
+| Secondary ADS-B provider | APPROVAL_REQUIRED | Adapter contract in `operations/REGIONAL_COVERAGE.md` | Provider-specific secret | Fill verified regional visibility gaps | Disabled until provider licensing, credentials and retention terms are approved. |
 | Deterministic local fixtures | MANDATORY_FALLBACK | `tests/fixtures/flight_ops_intelligence/` | None | Offline Bronze/Silver/Gold tests without live network access | Must include: an airborne aircraft, a ground aircraft, an aircraft with null position fields (radar gap — OpenSky explicitly documents this as possible), and duplicate `(icao24, time_position)` observations from overlapping polls. |
 
 ## Environment and secret references
 
-None for the anonymous path built here. If the OAuth2 path is built later:
-`OPENSKY_CLIENT_ID` / `OPENSKY_CLIENT_SECRET`, referenced by name only,
-never committed — same convention as `CHESS_USER_AGENT`.
+`OPENSKY_CLIENT_ID` / `OPENSKY_CLIENT_SECRET` or
+`OPENSKY_CREDENTIALS_FILE`, referenced by name only and never committed.
 
 ## Executable source acceptance criteria
 

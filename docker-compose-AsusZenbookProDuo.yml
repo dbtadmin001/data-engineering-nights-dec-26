@@ -1,0 +1,116 @@
+name: deng-workflows
+
+services:
+  ci:
+    profiles: ["tools"]
+    build: {context: ., dockerfile: .devcontainer/Dockerfile, target: base}
+    working_dir: /workspace
+    volumes: [".:/workspace"]
+    command: bash scripts/local_ci.sh
+  dev:
+    profiles: ["tools"]
+    build: {context: ., dockerfile: .devcontainer/Dockerfile, target: dev}
+    working_dir: /workspace
+    volumes: [".:/workspace"]
+    ports: ["127.0.0.1:8888:8888"]
+    command: sleep infinity
+  kafka:
+    image: docker.redpanda.com/redpandadata/redpanda:v24.2.10
+    command: ["redpanda", "start", "--overprovisioned", "--smp", "1", "--memory", "512M", "--reserve-memory", "0M", "--node-id", "0", "--check=false", "--kafka-addr", "PLAINTEXT://0.0.0.0:9092,OUTSIDE://0.0.0.0:19092", "--advertise-kafka-addr", "PLAINTEXT://kafka:9092,OUTSIDE://localhost:19092"]
+    ports: ["127.0.0.1:19092:19092"]
+    healthcheck:
+      test: ["CMD", "rpk", "cluster", "health", "-X", "brokers=localhost:9092"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  kafka-init:
+    image: docker.redpanda.com/redpandadata/redpanda:v24.2.10
+    depends_on: {kafka: {condition: service_healthy}}
+    entrypoint: ["/bin/bash", "-ec"]
+    command: ["rpk topic create aviation.aircraft.raw --brokers kafka:9092 --partitions 3 --replicas 1 || true"]
+    restart: "no"
+  minio:
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    command: server /data --console-address :9001
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:?set MINIO_ACCESS_KEY in .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:?set MINIO_SECRET_KEY in .env}
+    volumes: ["minio-data:/data"]
+    ports: ["127.0.0.1:19000:9000", "127.0.0.1:19001:9001"]
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  minio-init:
+    image: minio/mc:RELEASE.2025-04-16T18-13-26Z
+    depends_on: {minio: {condition: service_healthy}}
+    entrypoint: ["/bin/sh", "-ec"]
+    command: ["mc alias set local http://minio:9000 $${MINIO_ACCESS_KEY} $${MINIO_SECRET_KEY}; mc mb --ignore-existing local/$${MINIO_BUCKET}"]
+    environment:
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:?set MINIO_ACCESS_KEY in .env}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?set MINIO_SECRET_KEY in .env}
+      MINIO_BUCKET: ${MINIO_BUCKET:-flight-lakehouse}
+    restart: "no"
+  producer:
+    build: {context: ., dockerfile: platforms/onprem/docker/flight-runtime/Dockerfile}
+    command: ["python", "-m", "projects.flight_ops_intelligence.app.producer"]
+    depends_on: {kafka-init: {condition: service_completed_successfully}}
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SIMULATOR_EVENT_COUNT: ${SIMULATOR_EVENT_COUNT:-100}
+      SIMULATOR_INTERVAL_SECONDS: ${SIMULATOR_INTERVAL_SECONDS:-0.1}
+      SIMULATOR_SEED: ${SIMULATOR_SEED:-42}
+    restart: "no"
+  processor:
+    build: {context: ., dockerfile: platforms/onprem/docker/flight-runtime/Dockerfile}
+    command: ["python", "-m", "projects.flight_ops_intelligence.app.processor"]
+    depends_on:
+      kafka-init: {condition: service_completed_successfully}
+      minio-init: {condition: service_completed_successfully}
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:?set MINIO_ACCESS_KEY in .env}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?set MINIO_SECRET_KEY in .env}
+      MINIO_BUCKET: ${MINIO_BUCKET:-flight-lakehouse}
+      PROCESSOR_IDLE_TIMEOUT_SECONDS: ${PROCESSOR_IDLE_TIMEOUT_SECONDS:-30}
+    restart: "no"
+  dbt:
+    build: {context: ., dockerfile: platforms/onprem/docker/flight-dbt/Dockerfile}
+    depends_on:
+      processor: {condition: service_completed_successfully}
+    environment:
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:?set MINIO_ACCESS_KEY in .env}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?set MINIO_SECRET_KEY in .env}
+      MINIO_BUCKET: ${MINIO_BUCKET:-flight-lakehouse}
+    volumes: ["dbt-data:/state"]
+    restart: "no"
+  api:
+    build: {context: ., dockerfile: platforms/onprem/docker/flight-api/Dockerfile}
+    depends_on: {minio-init: {condition: service_completed_successfully}}
+    environment:
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:?set MINIO_ACCESS_KEY in .env}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:?set MINIO_SECRET_KEY in .env}
+      MINIO_BUCKET: ${MINIO_BUCKET:-flight-lakehouse}
+    ports: ["127.0.0.1:18000:8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+  dashboard:
+    build: {context: ., dockerfile: platforms/onprem/docker/flight-dashboard/Dockerfile}
+    depends_on: {api: {condition: service_healthy}}
+    ports: ["127.0.0.1:15173:8080"]
+    read_only: true
+    tmpfs: ["/tmp", "/var/cache/nginx", "/var/run"]
+  prometheus:
+    image: prom/prometheus:v3.6.0
+    command: ["--config.file=/etc/prometheus/prometheus.yml"]
+    volumes: ["./platforms/onprem/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+    ports: ["127.0.0.1:19090:9090"]
+volumes:
+  minio-data:
+  dbt-data:

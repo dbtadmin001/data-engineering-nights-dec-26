@@ -23,3 +23,791 @@ services:
     ports:
       - "8888:8888"
     command: sleep infinity
+
+  # Iteration 1 local Kafka-compatible broker. Profile-scoped so existing
+  # CI/dev commands remain unchanged.
+  flight-kafka:
+    image: docker.redpanda.com/redpandadata/redpanda:v24.2.10
+    profiles: ["flight-integration"]
+    command:
+      - redpanda
+      - start
+      - --overprovisioned
+      - --smp
+      - "1"
+      - --memory
+      - 512M
+      - --reserve-memory
+      - 0M
+      - --node-id
+      - "0"
+      - --check=false
+      - --kafka-addr
+      - PLAINTEXT://0.0.0.0:9092,OUTSIDE://0.0.0.0:19092
+      - --advertise-kafka-addr
+      - PLAINTEXT://flight-kafka:9092,OUTSIDE://localhost:19092
+    ports:
+      - "127.0.0.1:19092:19092"
+    healthcheck:
+      test: ["CMD", "rpk", "cluster", "health", "-X", "brokers=localhost:9092"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  flight-kafka-init:
+    image: docker.redpanda.com/redpandadata/redpanda:v24.2.10
+    profiles: ["flight-integration"]
+    depends_on:
+      flight-kafka:
+        condition: service_healthy
+    entrypoint: ["/bin/bash", "-ec"]
+    command:
+      - |
+        for topic in \
+          aviation.aircraft.raw aviation.aircraft.valid aviation.aircraft.invalid \
+          aviation.aircraft.unique aviation.aircraft.late aviation.aircraft.duplicates \
+          aviation.aircraft.enrichment_required aviation.aircraft.enrichment_not_required \
+          aviation.aircraft.enriched aviation.aircraft.enrichment_failures \
+          aviation.reference.airports aviation.reference.airports.invalid \
+          aviation.aircraft.airport_enriched; do
+          rpk topic create "$$topic" --brokers flight-kafka:9092 --partitions 3 --replicas 1 || true
+        done
+    restart: "no"
+
+  flight-producer:
+    build:
+      context: .
+      dockerfile: platforms/onprem/docker/flight-producer/Dockerfile
+    profiles: ["flight-integration"]
+    depends_on:
+      flight-kafka-init:
+        condition: service_completed_successfully
+      flight-airport-reference-loader:
+        condition: service_completed_successfully
+    environment:
+      FLIGHT_ENVIRONMENT: dev
+      FLIGHT_SOURCE: ${FLIGHT_SOURCE:-simulator}
+      FLIGHT_LOG_LEVEL: INFO
+      KAFKA_BOOTSTRAP_SERVERS: flight-kafka:9092
+      KAFKA_RAW_TOPIC: aviation.aircraft.raw
+      SIMULATOR_SEED: ${SIMULATOR_SEED:-42}
+      SIMULATOR_EVENT_COUNT: ${SIMULATOR_EVENT_COUNT:-100}
+      SIMULATOR_INTERVAL_SECONDS: ${SIMULATOR_INTERVAL_SECONDS:-0.02}
+      SIMULATOR_INVALID_PERCENT: ${SIMULATOR_INVALID_PERCENT:-10}
+      SIMULATOR_DUPLICATE_PERCENT: ${SIMULATOR_DUPLICATE_PERCENT:-10}
+      SIMULATOR_LOW_ALTITUDE_PERCENT: ${SIMULATOR_LOW_ALTITUDE_PERCENT:-40}
+      SIMULATOR_REALTIME: "true"
+      OPENSKY_CLIENT_ID: ${OPENSKY_CLIENT_ID:-}
+      OPENSKY_CLIENT_SECRET: ${OPENSKY_CLIENT_SECRET:-}
+      OPENSKY_CREDENTIALS_FILE: /run/secrets/opensky.json
+    volumes:
+      - type: bind
+        source: ${OPENSKY_CREDENTIALS_FILE:-./projects/flight_ops_intelligence/credentials.json}
+        target: /run/secrets/opensky.json
+        read_only: true
+    restart: unless-stopped
+    cpus: 0.5
+    mem_limit: 256m
+    pids_limit: 128
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+
+  flight-flink-validator:
+    build:
+      context: .
+      dockerfile: platforms/onprem/docker/flight-flink/Dockerfile
+    profiles: ["flight-legacy"]
+    depends_on:
+      flight-kafka:
+        condition: service_healthy
+    environment:
+      FLIGHT_ENVIRONMENT: dev
+      KAFKA_BOOTSTRAP_SERVERS: flight-kafka:9092
+      KAFKA_RAW_TOPIC: aviation.aircraft.raw
+      KAFKA_VALID_TOPIC: aviation.aircraft.valid
+      KAFKA_INVALID_TOPIC: aviation.aircraft.invalid
+      FLINK_KAFKA_CONSUMER_GROUP: flight-interceptor-validation-dev
+      FLINK_KAFKA_STARTUP_MODE: earliest-offset
+      FLINK_CHECKPOINT_INTERVAL_MS: 10000
+      FLINK_CHECKPOINT_TIMEOUT_MS: 60000
+      FLINK_CHECKPOINT_MIN_PAUSE_MS: 5000
+      FLINK_CHECKPOINT_MAX_CONCURRENT: 1
+      FLINK_CHECKPOINT_TOLERABLE_FAILURES: 2
+      FLINK_CHECKPOINT_STORAGE: file:///var/lib/flink/checkpoints/flight-interceptor
+    volumes:
+      - ./projects/flight_ops_intelligence:/workspace/projects/flight_ops_intelligence:ro
+      - flight-flink-checkpoints:/var/lib/flink/checkpoints
+    restart: unless-stopped
+
+  flight-flink-event-time:
+    build:
+      context: .
+      dockerfile: platforms/onprem/docker/flight-flink/Dockerfile
+    profiles: ["flight-legacy"]
+    depends_on:
+      flight-kafka:
+        condition: service_healthy
+    command: ["python", "-m", "projects.flight_ops_intelligence.flink.event_time_job"]
+    environment:
+      FLIGHT_ENVIRONMENT: dev
+      KAFKA_BOOTSTRAP_SERVERS: flight-kafka:9092
+      KAFKA_VALID_TOPIC: aviation.aircraft.valid
+      KAFKA_UNIQUE_TOPIC: aviation.aircraft.unique
+      KAFKA_LATE_TOPIC: aviation.aircraft.late
+      KAFKA_DUPLICATE_TOPIC: aviation.aircraft.duplicates
+      FLINK_KAFKA_CONSUMER_GROUP: flight-interceptor-validation-dev
+      FLINK_KAFKA_STARTUP_MODE: earliest-offset
+      FLINK_CHECKPOINT_INTERVAL_MS: 5000
+      FLINK_CHECKPOINT_TIMEOUT_MS: 60000
+      FLINK_CHECKPOINT_MIN_PAUSE_MS: 1000
+      FLINK_CHECKPOINT_MAX_CONCURRENT: 1
+      FLINK_CHECKPOINT_TOLERABLE_FAILURES: 2
+      FLINK_CHECKPOINT_STORAGE: file:///var/lib/flink/checkpoints/flight-interceptor-event-time
+      FLINK_MAX_OUT_OF_ORDER_SECONDS: 30
+      FLINK_IDLE_SOURCE_TIMEOUT_SECONDS: 60
+      FLINK_MAX_EVENT_AGE_SECONDS: 3600
+      FLINK_MAX_FUTURE_SKEW_SECONDS: 60
+      FLINK_DEDUPLICATION_TTL_SECONDS: 86400
+      FLINK_EMIT_DUPLICATE_RECORDS: "true"
+      FLINK_STATE_BACKEND: hashmap
+    volumes:
+      - ./projects/flight_ops_intelligence:/workspace/projects/flight_ops_intelligence:ro
+      - flight-flink-checkpoints:/var/lib/flink/checkpoints
+    restart: unless-stopped
+
+  flight-flink-rule-gate:
+    build:
+      context: .
+      dockerfile: platforms/onprem/docker/flight-flink/Dockerfile
+    profiles: ["flight-legacy"]
+    depends_on:
+      flight-kafka:
+        condition: service_healthy
+    command: ["python", "-m", "projects.flight_ops_intelligence.flink.rule_job"]
+    environment:
+      FLIGHT_ENVIRONMENT: dev
+      KAFKA_BOOTSTRAP_SERVERS: flight-kafka:9092
+      KAFKA_UNIQUE_TOPIC: aviation.aircraft.unique
+      KAFKA_ENRICHMENT_REQUIRED_TOPIC: aviation.aircraft.enrichment_required
+      KAFKA_ENRICHMENT_NOT_REQUIRED_TOPIC: aviation.aircraft.enrichment_not_required
+      KAFKA_INVALID_TOPIC: aviation.aircraft.invalid
+      FLINK_KAFKA_CONSUMER_GROUP: flight-interceptor-validation-dev
+      FLINK_CHECKPOINT_INTERVAL_MS: 5000
+      FLINK_CHECKPOINT_STORAGE: file:///var/lib/flink/checkpoints/flight-interceptor-rule-gate
+      FLIGHT_LOW_ALTITUDE_THRESHOLD_FEET: 5000
+      FLIGHT_MAX_ALTITUDE_THRESHOLD_FEET: 60000
+      FLIGHT_ENRICH_ON_GROUND: "true"
+    volumes:
+      - ./projects/flight_ops_intelligence:/workspace/projects/flight_ops_intelligence:ro
+      - flight-flink-checkpoints:/var/lib/flink/checkpoints
+    restart: unless-stopped
+
+  flight-flink-weather-enrichment:
+    build:
+      context: .
+      dockerfile: platforms/onprem/docker/flight-flink/Dockerfile
+    profiles: ["flight-legacy"]
+    depends_on:
+      flight-kafka:
+        condition: service_healthy
+    command: ["python", "-m", "projects.flight_ops_intelligence.flink.weather_job"]
+    environment:
+      FLIGHT_ENVIRONMENT: dev
+      KAFKA_BOOTSTRAP_SERVERS: flight-kafka:9092
+      KAFKA_ENRICHMENT_REQUIRED_TOPIC: aviation.aircraft.enrichment_required
+      KAFKA_ENRICHMENT_NOT_REQUIRED_TOPIC: aviation.aircraft.enrichment_not_required
+      KAFKA_ENRICHED_TOPIC: aviation.aircraft.enriched
+      KAFKA_ENRICHMENT_FAILURE_TOPIC: aviation.aircraft.enrichment_failures
+      FLINK_KAFKA_CONSUMER_GROUP: flight-interceptor-validation-dev
+      FLINK_CHECKPOINT_INTERVAL_MS: 5000
+      FLINK_CHECKPOINT_STORAGE: file:///var/lib/flink/checkpoints/flight-interceptor-weather
+      OPEN_METEO_URL: ${OPEN_METEO_URL:-https://api.open-meteo.com/v1/forecast}
+      OPEN_METEO_TIMEOUT_SECONDS: 3
+      OPEN_METEO_MAX_CONCURRENCY: 32
+      OPEN_METEO_REQUESTS_PER_SECOND: 10
+      FLINK_WEATHER_ASYNC_CAPACITY: 64
+    volumes:
+      - ./projects/flight_ops_intelligence:/workspace/projects/flight_ops_intelligence:ro
+      - flight-flink-checkpoints:/var/lib/flink/checkpoints
+    restart: unless-stopped
+
+  flight-airport-reference-init:
+    image: alpine:3.23.3
+    profiles: ["flight-integration"]
+    user: "0:0"
+    command: ["sh", "-c", "chown -R 10001:10001 /state"]
+    volumes:
+      - flight-airport-reference-state:/state
+    restart: "no"
+
+  flight-airport-reference-loader:
+    build:
+      context: .
+      dockerfile: platforms/onprem/docker/flight-flink/Dockerfile
+    profiles: ["flight-integration"]
+    depends_on:
+      flight-kafka:
+        condition: service_healthy
+      flight-airport-reference-init:
+        condition: service_completed_successfully
+    command: ["python", "-m", "projects.flight_ops_intelligence.airports.loader"]
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: flight-kafka:9092
+      KAFKA_AIRPORT_REFERENCE_TOPIC: aviation.reference.airports
+      KAFKA_AIRPORT_INVALID_TOPIC: aviation.reference.airports.invalid
+      AIRPORTS_SOURCE_PATH: /reference/airports.csv
+      AIRPORT_REFERENCE_MANIFEST: /state/airport-reference-manifest.json
+      AIRPORT_GRID_CELL_DEGREES: 1
+      AIRPORT_MAX_MATCH_DISTANCE_KM: 250
+      AIRPORT_ELIGIBLE_TYPES: large_airport,medium_airport,small_airport
+    volumes:
+      - ./projects/flight_ops_intelligence:/workspace/projects/flight_ops_intelligence:ro
+      - ./projects/flight_ops_intelligence/airports.csv:/reference/airports.csv:ro
+      - flight-airport-reference-state:/state
+    restart: "no"
+
+  flight-flink-airport-enrichment:
+    build:
+      context: .
+      dockerfile: platforms/onprem/docker/flight-flink/Dockerfile
+    profiles: ["flight-legacy"]
+    depends_on:
+      flight-kafka:
+        condition: service_healthy
+      flight-airport-reference-loader:
+        condition: service_completed_successfully
+    command: ["python", "-m", "projects.flight_ops_intelligence.flink.airport_job"]
+    environment:
+      FLIGHT_ENVIRONMENT: dev
+      KAFKA_BOOTSTRAP_SERVERS: flight-kafka:9092
+      KAFKA_ENRICHED_TOPIC: aviation.aircraft.enriched
+      KAFKA_AIRPORT_REFERENCE_TOPIC: aviation.reference.airports
+      KAFKA_AIRPORT_ENRICHED_TOPIC: aviation.aircraft.airport_enriched
+      FLINK_KAFKA_CONSUMER_GROUP: flight-interceptor-validation-dev
+      FLINK_CHECKPOINT_INTERVAL_MS: 5000
+      FLINK_CHECKPOINT_STORAGE: file:///var/lib/flink/checkpoints/flight-interceptor-airports
+      AIRPORT_GRID_CELL_DEGREES: 1
+      AIRPORT_MAX_MATCH_DISTANCE_KM: 250
+      AIRPORT_ELIGIBLE_TYPES: large_airport,medium_airport,small_airport
+    volumes:
+      - ./projects/flight_ops_intelligence:/workspace/projects/flight_ops_intelligence:ro
+      - flight-flink-checkpoints:/var/lib/flink/checkpoints
+    restart: unless-stopped
+
+  flight-flink-storage-init:
+    build:
+      context: .
+      dockerfile: platforms/onprem/docker/flight-flink/Dockerfile
+    profiles: ["flight-integration"]
+    user: "0:0"
+    command: ["sh", "-c", "chown -R 10001:10001 /var/lib/flink/checkpoints"]
+    volumes:
+      - flight-flink-checkpoints:/var/lib/flink/checkpoints
+    restart: "no"
+
+  flight-flink-jobmanager:
+    build:
+      context: .
+      dockerfile: platforms/onprem/docker/flight-flink/Dockerfile
+    profiles: ["flight-integration"]
+    command: ["jobmanager"]
+    depends_on:
+      flight-flink-storage-init:
+        condition: service_completed_successfully
+    environment:
+      FLINK_JOBMANAGER_HOST: flight-flink-jobmanager
+      FLINK_JOBMANAGER_MEMORY: 1024m
+      FLINK_PARALLELISM: 2
+      AWS_REGION: ${MINIO_REGION:-us-east-1}
+      AWS_ACCESS_KEY_ID: ${MINIO_ACCESS_KEY}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_SECRET_KEY}
+    ports:
+      - "127.0.0.1:18081:8081"
+    volumes:
+      - flight-flink-checkpoints:/var/lib/flink/checkpoints
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8081/overview"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    mem_limit: 1536m
+    restart: unless-stopped
+
+  flight-flink-taskmanager:
+    build:
+      context: .
+      dockerfile: platforms/onprem/docker/flight-flink/Dockerfile
+    profiles: ["flight-integration"]
+    command: ["taskmanager"]
+    depends_on:
+      flight-flink-jobmanager:
+        condition: service_healthy
+    environment:
+      FLINK_JOBMANAGER_HOST: flight-flink-jobmanager
+      FLINK_TASKMANAGER_MEMORY: 2048m
+      FLINK_TASK_SLOTS: 20
+      FLINK_PARALLELISM: 2
+      AWS_REGION: ${MINIO_REGION:-us-east-1}
+      AWS_ACCESS_KEY_ID: ${MINIO_ACCESS_KEY}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_SECRET_KEY}
+    volumes:
+      - ./projects/flight_ops_intelligence:/workspace/projects/flight_ops_intelligence:ro
+      - flight-flink-checkpoints:/var/lib/flink/checkpoints
+    mem_limit: 2560m
+    restart: unless-stopped
+
+  flight-flink-submit:
+    build:
+      context: .
+      dockerfile: platforms/onprem/docker/flight-flink/Dockerfile
+    profiles: ["flight-integration"]
+    command: ["submit"]
+    depends_on:
+      flight-flink-jobmanager:
+        condition: service_healthy
+      flight-flink-taskmanager:
+        condition: service_started
+      flight-airport-reference-loader:
+        condition: service_completed_successfully
+    environment:
+      FLIGHT_ENVIRONMENT: dev
+      FLINK_REMOTE_HOST: flight-flink-jobmanager
+      FLINK_REMOTE_PORT: 8081
+      FLINK_JOBMANAGER_HOST: flight-flink-jobmanager
+      KAFKA_BOOTSTRAP_SERVERS: flight-kafka:9092
+      KAFKA_RAW_TOPIC: aviation.aircraft.raw
+      KAFKA_VALID_TOPIC: aviation.aircraft.valid
+      KAFKA_INVALID_TOPIC: aviation.aircraft.invalid
+      KAFKA_UNIQUE_TOPIC: aviation.aircraft.unique
+      KAFKA_LATE_TOPIC: aviation.aircraft.late
+      KAFKA_DUPLICATE_TOPIC: aviation.aircraft.duplicates
+      KAFKA_ENRICHMENT_REQUIRED_TOPIC: aviation.aircraft.enrichment_required
+      KAFKA_ENRICHMENT_NOT_REQUIRED_TOPIC: aviation.aircraft.enrichment_not_required
+      KAFKA_ENRICHED_TOPIC: aviation.aircraft.enriched
+      KAFKA_ENRICHMENT_FAILURE_TOPIC: aviation.aircraft.enrichment_failures
+      KAFKA_AIRPORT_REFERENCE_TOPIC: aviation.reference.airports
+      KAFKA_AIRPORT_ENRICHED_TOPIC: aviation.aircraft.airport_enriched
+      FLINK_KAFKA_CONSUMER_GROUP: flight-interceptor-dev
+      FLINK_KAFKA_STARTUP_MODE: earliest-offset
+      FLINK_CHECKPOINT_INTERVAL_MS: 10000
+      FLINK_CHECKPOINT_TIMEOUT_MS: 60000
+      FLINK_CHECKPOINT_MIN_PAUSE_MS: 5000
+      FLINK_CHECKPOINT_MAX_CONCURRENT: 1
+      FLINK_CHECKPOINT_TOLERABLE_FAILURES: 2
+      FLINK_CHECKPOINT_STORAGE: file:///var/lib/flink/checkpoints/flight-interceptor
+      FLINK_MAX_OUT_OF_ORDER_SECONDS: 30
+      FLINK_IDLE_SOURCE_TIMEOUT_SECONDS: 60
+      FLINK_MAX_EVENT_AGE_SECONDS: 3600
+      FLINK_MAX_FUTURE_SKEW_SECONDS: 60
+      FLINK_DEDUPLICATION_TTL_SECONDS: 86400
+      FLINK_EMIT_DUPLICATE_RECORDS: "true"
+      FLINK_STATE_BACKEND: hashmap
+      FLIGHT_LOW_ALTITUDE_THRESHOLD_FEET: 5000
+      FLIGHT_MAX_ALTITUDE_THRESHOLD_FEET: 60000
+      FLIGHT_ENRICH_ON_GROUND: "true"
+      OPEN_METEO_URL: ${OPEN_METEO_URL:-https://api.open-meteo.com/v1/forecast}
+      OPEN_METEO_TIMEOUT_SECONDS: 3
+      OPEN_METEO_MAX_CONCURRENCY: 32
+      OPEN_METEO_REQUESTS_PER_SECOND: 10
+      FLINK_WEATHER_ASYNC_CAPACITY: 64
+      AIRPORT_GRID_CELL_DEGREES: 1
+      AIRPORT_MAX_MATCH_DISTANCE_KM: 250
+      AIRPORT_ELIGIBLE_TYPES: large_airport,medium_airport,small_airport
+    volumes:
+      - ./projects/flight_ops_intelligence:/workspace/projects/flight_ops_intelligence:ro
+      - flight-flink-checkpoints:/var/lib/flink/checkpoints
+    restart: "no"
+
+  flight-weather-worker:
+    build:
+      context: .
+      dockerfile: platforms/onprem/docker/flight-weather-worker/Dockerfile
+    profiles: ["flight-integration"]
+    depends_on:
+      flight-kafka:
+        condition: service_healthy
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: flight-kafka:9092
+      KAFKA_ENRICHMENT_REQUIRED_TOPIC: aviation.aircraft.enrichment_required
+      KAFKA_ENRICHMENT_NOT_REQUIRED_TOPIC: aviation.aircraft.enrichment_not_required
+      KAFKA_ENRICHED_TOPIC: aviation.aircraft.enriched
+      KAFKA_ENRICHMENT_FAILURE_TOPIC: aviation.aircraft.enrichment_failures
+      WEATHER_WORKER_GROUP: flight-interceptor-weather-worker-dev
+      WEATHER_WORKER_CAPACITY: 32
+      OPEN_METEO_URL: ${OPEN_METEO_URL:-https://api.open-meteo.com/v1/forecast}
+      OPEN_METEO_TIMEOUT_SECONDS: 3
+      OPEN_METEO_MAX_CONCURRENCY: 32
+      OPEN_METEO_REQUESTS_PER_SECOND: 10
+    mem_limit: 384m
+    restart: unless-stopped
+
+  flight-minio:
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    profiles: ["flight-lakehouse"]
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY}
+      MINIO_PROMETHEUS_AUTH_TYPE: public
+    ports:
+      - "127.0.0.1:19000:9000"
+      - "127.0.0.1:19001:9001"
+    volumes:
+      - flight-minio-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  flight-minio-init:
+    image: minio/mc:RELEASE.2025-04-16T18-13-26Z
+    profiles: ["flight-lakehouse"]
+    depends_on:
+      flight-minio:
+        condition: service_healthy
+    environment:
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY}
+      MINIO_BUCKET: ${MINIO_BUCKET:-flight-lakehouse}
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        mc alias set flight http://flight-minio:9000 "$$MINIO_ACCESS_KEY" "$$MINIO_SECRET_KEY"
+        mc mb --ignore-existing "flight/$$MINIO_BUCKET"
+        mc anonymous set none "flight/$$MINIO_BUCKET"
+    restart: "no"
+
+  flight-iceberg-rest:
+    image: apache/iceberg-rest-fixture:1.10.1
+    profiles: ["flight-lakehouse"]
+    depends_on:
+      flight-minio-init:
+        condition: service_completed_successfully
+    environment:
+      AWS_ACCESS_KEY_ID: ${MINIO_ACCESS_KEY}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_SECRET_KEY}
+      AWS_REGION: ${MINIO_REGION:-us-east-1}
+      CATALOG_WAREHOUSE: s3://${MINIO_BUCKET:-flight-lakehouse}/
+      CATALOG_URI: jdbc:sqlite:/var/lib/iceberg/iceberg_catalog.db?busy_timeout=60000&journal_mode=WAL
+      CATALOG_IO__IMPL: org.apache.iceberg.aws.s3.S3FileIO
+      CATALOG_S3_ENDPOINT: http://flight-minio:9000
+      CATALOG_S3_PATH__STYLE__ACCESS: "true"
+    ports:
+      - "127.0.0.1:18181:8181"
+    volumes:
+      - flight-iceberg-catalog:/var/lib/iceberg
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8181/v1/config"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  flight-lakehouse-init:
+    build:
+      context: .
+      dockerfile: platforms/onprem/docker/flight-lakehouse-init/Dockerfile
+    profiles: ["flight-lakehouse"]
+    depends_on:
+      flight-iceberg-rest:
+        condition: service_healthy
+    environment:
+      ICEBERG_REST_URI: http://flight-iceberg-rest:8181
+      ICEBERG_WAREHOUSE: s3://${MINIO_BUCKET:-flight-lakehouse}/
+      MINIO_ENDPOINT: http://flight-minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY}
+      MINIO_REGION: ${MINIO_REGION:-us-east-1}
+      MINIO_PATH_STYLE_ACCESS: "true"
+      ICEBERG_NAMESPACE: aviation
+      ICEBERG_TARGET_FILE_SIZE_BYTES: 134217728
+      ICEBERG_WRITE_DISTRIBUTION_MODE: hash
+    restart: "no"
+
+  flight-flink-iceberg-sink:
+    build:
+      context: .
+      dockerfile: platforms/onprem/docker/flight-iceberg-sink/Dockerfile
+    profiles: ["flight-legacy"]
+    depends_on:
+      flight-kafka:
+        condition: service_healthy
+      flight-lakehouse-init:
+        condition: service_completed_successfully
+    environment:
+      FLIGHT_ENVIRONMENT: dev
+      KAFKA_BOOTSTRAP_SERVERS: flight-kafka:9092
+      KAFKA_ENRICHED_TOPIC: aviation.aircraft.airport_enriched
+      KAFKA_INVALID_TOPIC: aviation.aircraft.invalid
+      KAFKA_ENRICHMENT_FAILURE_TOPIC: aviation.aircraft.enrichment_failures
+      FLINK_ICEBERG_CONSUMER_GROUP: flight-interceptor-iceberg-dev
+      FLINK_KAFKA_STARTUP_MODE: earliest-offset
+      FLINK_CHECKPOINT_INTERVAL: 10 s
+      FLINK_CHECKPOINT_TIMEOUT: 60 s
+      FLINK_CHECKPOINT_STORAGE: file:///var/lib/flink/checkpoints/flight-interceptor-iceberg
+      ICEBERG_REST_URI: http://flight-iceberg-rest:8181
+      ICEBERG_WAREHOUSE: s3://${MINIO_BUCKET:-flight-lakehouse}/
+      ICEBERG_NAMESPACE: aviation
+      ICEBERG_ENRICHED_TABLE: flight_events_enriched
+      ICEBERG_QUARANTINE_TABLE: flight_events_quarantine
+      ICEBERG_FAILURE_TABLE: flight_enrichment_failures
+      MINIO_ENDPOINT: http://flight-minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY}
+      MINIO_REGION: ${MINIO_REGION:-us-east-1}
+      MINIO_PATH_STYLE_ACCESS: "true"
+    volumes:
+      - flight-flink-checkpoints:/var/lib/flink/checkpoints
+    restart: unless-stopped
+
+  flight-flink-iceberg-submit:
+    build:
+      context: .
+      dockerfile: platforms/onprem/docker/flight-flink/Dockerfile
+    profiles: ["flight-lakehouse"]
+    command: ["submit-enriched-sink"]
+    depends_on:
+      flight-flink-jobmanager:
+        condition: service_healthy
+      flight-lakehouse-init:
+        condition: service_completed_successfully
+    environment:
+      FLINK_REMOTE_HOST: flight-flink-jobmanager
+      FLINK_REMOTE_PORT: 8081
+      FLINK_CHECKPOINT_INTERVAL: 10 s
+      FLINK_CHECKPOINT_TIMEOUT: 60 s
+      FLINK_CHECKPOINT_STORAGE: file:///var/lib/flink/checkpoints/flight-interceptor-iceberg
+      KAFKA_BOOTSTRAP_SERVERS: flight-kafka:9092
+      KAFKA_ENRICHED_TOPIC: aviation.aircraft.airport_enriched
+      KAFKA_INVALID_TOPIC: aviation.aircraft.invalid
+      KAFKA_ENRICHMENT_FAILURE_TOPIC: aviation.aircraft.enrichment_failures
+      FLINK_ICEBERG_CONSUMER_GROUP: flight-interceptor-iceberg-dev-shared
+      FLINK_KAFKA_STARTUP_MODE: group-offsets
+      ICEBERG_REST_URI: http://flight-iceberg-rest:8181
+      ICEBERG_WAREHOUSE: s3://${MINIO_BUCKET:-flight-lakehouse}/
+      ICEBERG_NAMESPACE: aviation
+      ICEBERG_ENRICHED_TABLE: flight_events_enriched
+      ICEBERG_QUARANTINE_TABLE: flight_events_quarantine
+      ICEBERG_FAILURE_TABLE: flight_enrichment_failures
+      MINIO_ENDPOINT: http://flight-minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY}
+      MINIO_REGION: ${MINIO_REGION:-us-east-1}
+      MINIO_PATH_STYLE_ACCESS: "true"
+    volumes:
+      - flight-flink-checkpoints:/var/lib/flink/checkpoints
+    restart: "no"
+
+  flight-trino-storage-init:
+    image: alpine:3.22.1
+    profiles: ["flight-lakehouse"]
+    user: "0:0"
+    command: ["sh", "-c", "chown -R 1000:1000 /var/trino/data"]
+    volumes:
+      - flight-trino-data:/var/trino/data
+    restart: "no"
+
+  flight-trino:
+    build:
+      context: .
+      dockerfile: platforms/onprem/docker/flight-trino/Dockerfile
+    profiles: ["flight-lakehouse"]
+    depends_on:
+      flight-lakehouse-init:
+        condition: service_completed_successfully
+      flight-trino-storage-init:
+        condition: service_completed_successfully
+    environment:
+      ICEBERG_REST_URI: http://flight-iceberg-rest:8181
+      ICEBERG_WAREHOUSE: s3://${MINIO_BUCKET:-flight-lakehouse}/
+      MINIO_ENDPOINT: http://flight-minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY}
+      MINIO_REGION: ${MINIO_REGION:-us-east-1}
+    ports:
+      - "127.0.0.1:18080:8080"
+    # Iceberg metadata planning and dashboard latest-event sorts use native
+    # memory in addition to Trino's 1 GiB JVM heap. 1.5 GiB caused cgroup
+    # kills once the enriched table passed one million rows.
+    mem_limit: 2g
+    volumes:
+      - flight-trino-data:/var/trino/data
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8080/v1/info"]
+      interval: 5s
+      timeout: 3s
+      retries: 40
+    restart: unless-stopped
+
+  flight-trino-init:
+    image: deng-workflows-flight-query-api:latest
+    profiles: ["flight-lakehouse"]
+    depends_on:
+      flight-trino:
+        condition: service_healthy
+    entrypoint: ["python", "/sql/init_trino.py"]
+    environment:
+      TRINO_ADMIN_USER: ${TRINO_ADMIN_USER:-flight_admin}
+    volumes:
+      - ./projects/flight_ops_intelligence/analytics/sql:/sql:ro
+    restart: "no"
+
+  flight-query-api:
+    build:
+      context: .
+      dockerfile: platforms/onprem/docker/flight-api/Dockerfile
+    profiles: ["flight-lakehouse"]
+    depends_on:
+      flight-trino-init:
+        condition: service_completed_successfully
+    environment:
+      FLIGHT_ENVIRONMENT: dev
+      FLIGHT_API_HOST: 0.0.0.0
+      FLIGHT_API_PORT: 8000
+      FLIGHT_API_CORS_ORIGINS: http://localhost:15173
+      FLIGHT_API_MAX_PAGE_SIZE: 500
+      FLIGHT_API_MAX_RANGE_DAYS: 90
+      FLIGHT_API_MAX_REQUEST_BYTES: 16384
+      FLIGHT_API_RATE_LIMIT_PER_MINUTE: 120
+      FLIGHT_API_AGGREGATE_CACHE_TTL_SECONDS: 30
+      FLIGHT_API_EVENT_CACHE_TTL_SECONDS: 5
+      TRINO_HOST: flight-trino
+      TRINO_PORT: 8080
+      TRINO_HTTP_SCHEME: http
+      TRINO_API_USER: ${TRINO_API_USER:-flight_api}
+      TRINO_CATALOG: flight_lakehouse
+      TRINO_ANALYTICS_SCHEMA: aviation_analytics
+      TRINO_QUERY_TIMEOUT_SECONDS: 30
+      TRINO_MAX_CONNECTIONS: 8
+    ports:
+      - "127.0.0.1:18000:8000"
+    cpus: 1.0
+    mem_limit: 1g
+    pids_limit: 256
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    logging:
+      driver: json-file
+      options: {max-size: "25m", max-file: "5"}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  flight-dashboard:
+    build:
+      context: .
+      dockerfile: platforms/onprem/docker/flight-dashboard/Dockerfile
+    profiles: ["flight-lakehouse"]
+    depends_on:
+      flight-query-api:
+        condition: service_healthy
+    ports:
+      - "${FLIGHT_DASHBOARD_BIND_ADDRESS:-127.0.0.1}:15173:8080"
+    cpus: 0.5
+    mem_limit: 256m
+    pids_limit: 128
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "5"}
+    read_only: true
+    tmpfs:
+      - /var/cache/nginx:uid=101,gid=101,mode=0755
+      - /var/run:uid=101,gid=101,mode=0755
+    restart: unless-stopped
+
+  flight-mock-weather:
+    build:
+      context: .
+      dockerfile: platforms/onprem/docker/flight-mock-weather/Dockerfile
+    profiles: ["flight-load"]
+    environment:
+      MOCK_WEATHER_SCENARIO_FILE: /config/scenario.json
+    volumes:
+      - ./projects/flight_ops_intelligence/load/scenarios/${MOCK_WEATHER_SCENARIO:-normal}.json:/config/scenario.json:ro
+    ports:
+      - "127.0.0.1:18090:8090"
+    cpus: 0.5
+    mem_limit: 256m
+    pids_limit: 128
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8090/health')"]
+      interval: 5s
+      timeout: 2s
+      retries: 10
+
+  flight-prometheus:
+    image: prom/prometheus:v3.6.0
+    profiles: ["flight-observability"]
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=15d"]
+    volumes:
+      - ./platforms/onprem/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./platforms/onprem/observability/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - flight-prometheus-data:/prometheus
+    ports: ["127.0.0.1:19090:9090"]
+    cpus: 1.0
+    mem_limit: 1g
+    restart: unless-stopped
+
+  flight-blackbox:
+    image: prom/blackbox-exporter:v0.27.0
+    profiles: ["flight-observability"]
+    command: ["--config.file=/etc/blackbox/blackbox.yml"]
+    volumes:
+      - ./platforms/onprem/observability/blackbox.yml:/etc/blackbox/blackbox.yml:ro
+    restart: unless-stopped
+
+  flight-loki:
+    image: grafana/loki:3.5.5
+    profiles: ["flight-observability"]
+    command: ["-config.file=/etc/loki/loki.yml"]
+    volumes:
+      - ./platforms/onprem/observability/loki.yml:/etc/loki/loki.yml:ro
+      - flight-loki-data:/loki
+    restart: unless-stopped
+
+  flight-promtail:
+    image: grafana/promtail:3.5.5
+    profiles: ["flight-observability"]
+    command: ["-config.file=/etc/promtail/promtail.yml"]
+    volumes:
+      - ./platforms/onprem/observability/promtail.yml:/etc/promtail/promtail.yml:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on: [flight-loki]
+    restart: unless-stopped
+
+  flight-grafana:
+    image: grafana/grafana:12.1.1
+    profiles: ["flight-observability"]
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-change-me-in-dev}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./platforms/onprem/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./platforms/onprem/observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - flight-grafana-data:/var/lib/grafana
+    ports: ["127.0.0.1:13000:3000"]
+    cpus: 1.0
+    mem_limit: 512m
+    depends_on: [flight-prometheus, flight-loki]
+    restart: unless-stopped
+
+volumes:
+  flight-flink-checkpoints:
+  flight-iceberg-catalog:
+  flight-minio-data:
+  flight-airport-reference-state:
+  flight-trino-data:
+  flight-prometheus-data:
+  flight-loki-data:
+  flight-grafana-data:

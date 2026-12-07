@@ -8,6 +8,20 @@
 #
 #   ansible-playbook playbooks/site.yml
 
+- name: Validate the three-node production shape
+  hosts: localhost
+  gather_facts: false
+  tasks:
+    - name: Require one lightweight quorum node and two data nodes
+      ansible.builtin.assert:
+        that:
+          - groups.get('quorum', []) | length == 1
+          - groups.get('data_nodes', []) | length == 2
+          - groups.get('quorum', []) | intersect(groups.get('data_nodes', [])) | length == 0
+        fail_msg: >-
+          Inventory must define exactly one dedicated quorum node and two
+          distinct data nodes before production deployment.
+
 - name: Prepare every node (OS, container runtime, Kubernetes packages)
   hosts: k8s_cluster
   become: true
@@ -15,6 +29,7 @@
     - common
     - container-runtime
     - kubernetes-packages
+    - host-hardening
 
 - name: Initialize the control plane
   hosts: control_plane
@@ -27,3 +42,7 @@
   become: true
   roles:
     - kubeadm-join
+
+# Application deployment is intentionally separate. The former single-host
+# Compose deployment is not production-safe and must not be applied to the
+# control-plane node by this cluster-bootstrap playbook.

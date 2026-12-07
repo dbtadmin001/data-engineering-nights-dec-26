@@ -1,6 +1,199 @@
 # Data contracts for flight_ops_intelligence
 # See DATA_CONTRACTS.md for the authoritative, documented version of this table.
 
+canonical_flight_event_v1:
+  description: JSON event published to aviation.aircraft.raw in Iteration 1
+  kafka_key: aircraft_id
+  required:
+    - schema_version
+    - event_id
+    - event_type
+    - source
+    - aircraft_id
+    - event_time
+    - ingested_at
+    - latitude
+    - longitude
+    - on_ground
+    - source_metadata
+  constraints:
+    schema_version: 1
+    event_type: AIRCRAFT_POSITION
+    source:
+      - opensky
+      - simulator
+    latitude: [-90, 90]
+    longitude: [-180, 180]
+  serialization: json_utf8
+
+normalized_flight_event_v1:
+  description: Canonical event plus Iteration 2 processing_metadata, published to aviation.aircraft.valid
+  base_contract: canonical_flight_event_v1
+  required_processing_metadata:
+    - flink_processed_at
+    - validation_status
+    - validation_version
+    - pipeline_version
+    - environment
+
+flight_quarantine_event_v1:
+  description: Classified technical failure published to aviation.aircraft.invalid
+  required:
+    - error_category
+    - error_code
+    - error_message
+    - pipeline_stage
+    - raw_payload
+    - kafka_topic
+    - kafka_partition
+    - kafka_offset
+    - kafka_received_at
+    - quarantined_at
+    - pipeline_version
+  optional:
+    - event_id
+    - aircraft_id
+
+unique_flight_event_v1:
+  description: Normalized event accepted by event-time policy and not seen within the configured state TTL
+  base_contract: normalized_flight_event_v1
+  required_temporal_metadata:
+    - classification
+    - watermark_ms
+    - deduplication_ttl_seconds
+
+late_flight_event_v1:
+  description: Late, stale, future-dated, or temporally unusable event
+  required:
+    - classification
+    - event
+    - event_timestamp
+    - current_watermark_ms
+    - lateness_ms
+    - processing_timestamp
+    - pipeline_version
+
+duplicate_flight_event_v1:
+  description: Audit evidence for an event ID already present in managed state
+  required:
+    - event_id
+    - aircraft_id
+    - event_time
+    - first_seen_at
+    - duplicate_seen_at
+    - pipeline_version
+
+conditional_enrichment_decision_v1:
+  description: Explainable Iteration 4 rule decision attached to each routed unique event
+  required:
+    - weather_enrichment_required
+    - weather_enrichment_status
+    - rule_id
+    - rule_version
+    - rule_reason
+    - rule_threshold_feet
+    - rule_evaluation
+  rule_evaluation_required:
+    - rule_id
+    - rule_version
+    - rule_name
+    - evaluation_timestamp
+    - outcome
+    - reason_code
+    - input_altitude_feet
+    - threshold_feet
+    - comparison_operator
+    - evaluated_fields
+    - on_ground
+    - enrich_on_ground
+
+weather_enriched_flight_event_v1:
+  description: Stable Iteration 5 output for successful, failed, and bypassed weather decisions
+  base_contract: conditional_enrichment_decision_v1
+  required:
+    - weather_enrichment_status
+    - weather_enrichment
+  weather_enrichment_required:
+    - provider
+    - request_time
+    - response_time
+    - provider_observation_time
+    - wind_speed
+    - wind_speed_unit
+    - wind_direction_degrees
+    - weather_code
+    - enrichment_latency_ms
+    - status
+    - failure_code
+    - failure_message
+    - attempt_count
+    - weather_cache_hit
+    - enrichment_version
+
+iceberg_flight_events_enriched_v1:
+  description: Explicit typed Iteration 6 projection of the stable enriched Kafka contract
+  table: aviation.flight_events_enriched
+  partition_transform: days(event_time)
+  format_version: 2
+  source: aviation.aircraft.enriched
+  airport_fields: nullable_placeholders_until_iteration_7
+
+iceberg_flight_events_quarantine_v1:
+  description: Classified quarantine evidence persisted from aviation.aircraft.invalid
+  table: aviation.flight_events_quarantine
+  partition_transform: days(event_time)
+  source: aviation.aircraft.invalid
+
+iceberg_flight_enrichment_failures_v1:
+  description: Minimal Open-Meteo failure evidence persisted independently
+  table: aviation.flight_enrichment_failures
+  partition_transform: days(event_time)
+  source: aviation.aircraft.enrichment_failures
+
+airport_reference_v1:
+  description: Validated and versioned OurAirports record distributed through compacted Kafka state
+  required:
+    - airport_id
+    - ident
+    - name
+    - airport_type
+    - latitude
+    - longitude
+    - scheduled_service
+    - relevant
+    - source_version
+    - loaded_at
+
+airport_enrichment_v1:
+  description: Nearest eligible airport result attached after weather enrichment
+  base_contract: weather_enriched_flight_event_v1
+  required:
+    - nearest_airport_id
+    - nearest_airport_code
+    - nearest_airport_name
+    - nearest_airport_type
+    - nearest_airport_distance_km
+    - airport_reference_version
+    - airport_matching_method
+    - airport_match_status
+    - airport_match_timestamp
+    - candidate_airports_examined
+
+trino_analytics_v1:
+  description: Governed dashboard-ready Trino views over REST-catalog Iceberg tables
+  catalog: flight_lakehouse
+  source_schema: aviation
+  governed_schema: aviation_analytics
+  views:
+    - current_operational_summary
+    - recent_enriched_events
+    - current_demo_alerts
+    - pipeline_data_quality
+    - enrichment_performance
+    - historical_airport_analysis
+  event_trace_parameters:
+    - event_id
+
 bronze_flight_states:
   description: Raw OpenSky state vector arrays, one row per (icao24, time_position, run_id); append-only immutable log
   columns:

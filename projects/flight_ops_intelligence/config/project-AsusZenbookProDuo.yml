@@ -1,0 +1,15 @@
+project:
+  name: flight_ops_intelligence
+  description: On-premises flight-event ingestion, quality validation, enrichment, and operational analytics.
+  owner: data-engineering@example.org
+  data_classification: internal
+  criticality: high
+  tags: [streaming, aviation, on-premises, iceberg]
+sources:
+  - name: aircraft_events
+    type: opensky_or_simulator
+    contains_personal_data: false
+outputs:
+  - name: aviation.flight_events_enriched
+    format: iceberg
+    retention_policy: environment_managed

@@ -1,0 +1,19 @@
+---
+- name: Restart flight platform
+  ansible.builtin.command:
+    argv:
+      - docker
+      - compose
+      - --env-file
+      - "{{ flight_platform_root }}/flight.env"
+      - --profile
+      - flight-integration
+      - --profile
+      - flight-lakehouse
+      - --profile
+      - flight-observability
+      - up
+      - -d
+      - --remove-orphans
+    chdir: "{{ flight_platform_root }}/current"
+  when: not ansible_check_mode

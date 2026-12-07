@@ -1,0 +1,6 @@
+environment: dev
+deployment:
+  approval_required: false
+  data_retention_days: 14
+observability:
+  log_level: INFO

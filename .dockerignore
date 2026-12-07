@@ -1,0 +1,10 @@
+.git
+.pytest_cache
+.ruff_cache
+tmp
+output
+**/__pycache__
+**/node_modules
+**/dist
+**/test-results
+projects/flight_ops_intelligence/credentials.json

@@ -1,0 +1,13 @@
+datasets:
+  flight_events:
+    layer: bronze
+    description: Raw aircraft-position events received from the configured source.
+    primary_key: [icao24, event_time]
+    columns:
+      - {name: icao24, type: string, nullable: false}
+      - {name: event_time, type: timestamp, nullable: false}
+      - {name: latitude, type: double, nullable: true}
+      - {name: longitude, type: double, nullable: true}
+    quality_rules:
+      - {name: valid_icao24, expression: "length(icao24) = 6", severity: error}
+      - {name: event_time_present, expression: "event_time is not null", severity: error}
